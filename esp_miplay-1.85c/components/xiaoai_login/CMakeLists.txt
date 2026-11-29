@@ -1,0 +1,22 @@
+idf_component_register(
+    SRCS
+        "xiaomi_login_qr.cpp"
+        "xiaomi_login_capi.cpp"
+        "xiaomi_login_store.c"
+        "xiaomi_aivs_token.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        nvs_flash
+        esp_http_client
+        esp-tls
+        mbedtls
+        json
+        esp_timer
+        esp_driver_gpio
+    PRIV_REQUIRES
+        xiaoai_voice
+        xiaoai_a2a
+        esp_netif
+        lwip
+)

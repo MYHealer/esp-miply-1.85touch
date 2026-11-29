@@ -1,0 +1,8 @@
+# Name,   Type, SubType, Offset,  Size, Flags
+# Note: if you change the phy_init or app partition offset, make sure to change the offset in Kconfig.projbuild
+nvs,      data, nvs,     0x9000,  0x6000,
+phy_init, data, phy,     0xf000,  0x1000,
+factory,  app,  factory, 0x10000, 8M,
+coredump, data, coredump, 0x810000, 64K,
+# ESP-SR model partition (唤醒词/识别模型, esp-sr CMake 自动烧写). 16MB flash, after coredump.
+model,    data, undefined, 0x820000, 1M,

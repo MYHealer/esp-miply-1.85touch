@@ -1,0 +1,1406 @@
+[
+ {
+  "id": 1,
+  "text": "北京有什么景点",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 2,
+  "text": "写一篇关于春天的作文",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 3,
+  "text": "查一下手机还有多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 4,
+  "text": "查一下手机网络",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 5,
+  "text": "今天站立了多久",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 6,
+  "text": "手机正在运行哪些应用",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 7,
+  "text": "帮我查电量多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 8,
+  "text": "客厅的灯亮不亮",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 9,
+  "text": "查一下手机蓝牙状态",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 10,
+  "text": "现在室内温度多少",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 11,
+  "text": "昨天走了多少步",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 12,
+  "text": "WiFi 连接正常吗",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 13,
+  "text": "查一下手机音量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 14,
+  "text": "看看还剩多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 15,
+  "text": "谢谢",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 16,
+  "text": "查一下每天的心率",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 17,
+  "text": "帮我规划北京三日游",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 18,
+  "text": "什么是微服务",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 19,
+  "text": "看一下我的心率",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 20,
+  "text": "查一下云空间用量",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 21,
+  "text": "打开风扇",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 22,
+  "text": "今天消耗多少卡路里",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 23,
+  "text": "看看现在开着的应用",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 24,
+  "text": "看看这台手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 25,
+  "text": "播放一首周杰伦的歌",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 26,
+  "text": "你会做什么",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 27,
+  "text": "怎么快速入睡",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 28,
+  "text": "看一下还剩多少电还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 29,
+  "text": "看一下还剩多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 30,
+  "text": "播放相声",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 31,
+  "text": "查一下还剩多少电还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 32,
+  "text": "昨晚睡了几个小时",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 33,
+  "text": "你是谁",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 34,
+  "text": "放首歌",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 35,
+  "text": "查一下手机存储",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 36,
+  "text": "现在还剩多少电还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 37,
+  "text": "关灯",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 38,
+  "text": "内存占用高吗",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 39,
+  "text": "有哪些高效的健身动作",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 40,
+  "text": "查一下未接来电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 41,
+  "text": "你好",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 42,
+  "text": "我最近的联系人是谁",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 43,
+  "text": "查一下手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 44,
+  "text": "十点提醒我开会",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/alarm"
+ },
+ {
+  "id": 45,
+  "text": "手机还有多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 46,
+  "text": "怎么挑选西瓜",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 47,
+  "text": "上海天气怎么样",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 48,
+  "text": "帮我查手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 49,
+  "text": "倒计时5分钟",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/timer"
+ },
+ {
+  "id": 50,
+  "text": "问一下手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 51,
+  "text": "帮我算一下房贷利息",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 52,
+  "text": "这周走了多少步",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 53,
+  "text": "查一下明天的日程",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 54,
+  "text": "讲个相声",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 55,
+  "text": "手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 56,
+  "text": "这台手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 57,
+  "text": "看看哪些应用在运行",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 58,
+  "text": "看一下电量多少还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 59,
+  "text": "帮我连上蓝牙",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/other"
+ },
+ {
+  "id": 60,
+  "text": "手机亮度多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 61,
+  "text": "查一下还剩多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 62,
+  "text": "明天气温多少",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 63,
+  "text": "最近的纪念日是什么",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 64,
+  "text": "查一下室温湿度",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 65,
+  "text": "看看我的备忘录",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 66,
+  "text": "帮我查还剩多少电还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 67,
+  "text": "看一下手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 68,
+  "text": "查看最近的云备份",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 69,
+  "text": "台灯开着吗",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 70,
+  "text": "相册里有多少照片",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 71,
+  "text": "查一下这台手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 72,
+  "text": "来一段新闻",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 73,
+  "text": "今天家里空气质量如何",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 74,
+  "text": "门磁状态如何",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 75,
+  "text": "最近拍了什么照片",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 76,
+  "text": "现在手机亮度多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 77,
+  "text": "帮我拍张照",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/other"
+ },
+ {
+  "id": 78,
+  "text": "查一下我的心率",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 79,
+  "text": "播放周杰伦的歌",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 80,
+  "text": "谁在屋里",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 81,
+  "text": "晚安",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 82,
+  "text": "现在手机还有多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 83,
+  "text": "看看宿舍门是开是关",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 84,
+  "text": "看看手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 85,
+  "text": "热牛奶多长时间",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 86,
+  "text": "设一个早上7点的闹钟",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/alarm"
+ },
+ {
+  "id": 87,
+  "text": "空气质量怎么样",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 88,
+  "text": "查一下电量多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 89,
+  "text": "我有几条未读通知",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 90,
+  "text": "现在手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 91,
+  "text": "为什么天是蓝色的",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 92,
+  "text": "还剩多少电还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 93,
+  "text": "换一首歌",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 94,
+  "text": "帮我查这台手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 95,
+  "text": "窗帘现在开合状态",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 96,
+  "text": "来点轻音乐",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 97,
+  "text": "关闭台灯",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 98,
+  "text": "谁给我打的电话",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 99,
+  "text": "北京有哪些著名景点",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 100,
+  "text": "下一首",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 101,
+  "text": "把台灯调暗",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 102,
+  "text": "看一下这台手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 103,
+  "text": "有新的消息吗",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 104,
+  "text": "播一集新闻",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 105,
+  "text": "睡眠不好怎么改善",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 106,
+  "text": "色温调到暖光",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 107,
+  "text": "今天心情不太好",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 108,
+  "text": "打开台灯",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 109,
+  "text": "相册里有多少张照片",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 110,
+  "text": "查一下手机亮度",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 111,
+  "text": "我有哪些云端文件",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 112,
+  "text": "把音量调大",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/other"
+ },
+ {
+  "id": 113,
+  "text": "今天走了多少步",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 114,
+  "text": "看一下这台手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 115,
+  "text": "查一下手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 116,
+  "text": "湿度多少",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 117,
+  "text": "我的云盘里有什么文件",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 118,
+  "text": "看一下手机音量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 119,
+  "text": "问一下这台手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 120,
+  "text": "看看手机还有多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 121,
+  "text": "手机快没电了吗",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 122,
+  "text": "帮我讲讲牛顿第一定律",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 123,
+  "text": "我的体重是多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 124,
+  "text": "查一下温度",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 125,
+  "text": "WiFi 连上了吗",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 126,
+  "text": "今天有什么日程",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 127,
+  "text": "打开勿扰模式",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/other"
+ },
+ {
+  "id": 128,
+  "text": "今天有什么节日",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 129,
+  "text": "查一下我睡了几个小时",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 130,
+  "text": "昨晚睡眠怎么样",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 131,
+  "text": "暂停播放",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 132,
+  "text": "查一下今天的天气",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 133,
+  "text": "我的笔记里有什么",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 134,
+  "text": "查一下手机内存",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 135,
+  "text": "问一下电量多少还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 136,
+  "text": "帮我查手机还有多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 137,
+  "text": "看看这台手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 138,
+  "text": "推荐几本值得读的书",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 139,
+  "text": "把台灯调亮一点",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 140,
+  "text": "我的日历上有什么安排",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 141,
+  "text": "来首周深的歌",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 142,
+  "text": "怎么泡一壶好茶",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 143,
+  "text": "查一下云盘文件",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 144,
+  "text": "空调调到26度",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 145,
+  "text": "还剩多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 146,
+  "text": "查一下手机存储空间",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 147,
+  "text": "今天运动量怎么样",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 148,
+  "text": "我的音乐收藏是什么",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 149,
+  "text": "查一下通讯录",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 150,
+  "text": "看看风扇现在几档",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 151,
+  "text": "今天星期几",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 152,
+  "text": "蓝牙连上了吗",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 153,
+  "text": "现在几点",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 154,
+  "text": "看看电量多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 155,
+  "text": "最近收到什么短信",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 156,
+  "text": "净化器开着吗",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 157,
+  "text": "问一下电量多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 158,
+  "text": "查一下我的步数",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 159,
+  "text": "今天是几号",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 160,
+  "text": "帮我查这台手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 161,
+  "text": "查一下家里湿度",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 162,
+  "text": "水的沸点是多少",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 163,
+  "text": "我有哪些待办",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 164,
+  "text": "为什么人会打喷嚏",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 165,
+  "text": "屋里有人吗",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 166,
+  "text": "查一下台灯状态",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 167,
+  "text": "讲个笑话",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 168,
+  "text": "看一下手机还有多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 169,
+  "text": "门磁感应器状态",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 170,
+  "text": "明天会下雨吗",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 171,
+  "text": "怎么学好英语",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 172,
+  "text": "查一下电量多少还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 173,
+  "text": "空气净化器在运行吗",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 174,
+  "text": "电量多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 175,
+  "text": "看看我的云相册",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 176,
+  "text": "现在这台手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 177,
+  "text": "打开客厅灯",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 178,
+  "text": "问一下手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 179,
+  "text": "放点白噪音",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 180,
+  "text": "看看还剩多少电还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 181,
+  "text": "手机音量现在多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 182,
+  "text": "蓝牙开着吗",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 183,
+  "text": "今天天气怎么样",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 184,
+  "text": "现在电量多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 185,
+  "text": "问一下手机还有多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 186,
+  "text": "温度计现在多少度",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 187,
+  "text": "帮我查还剩多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 188,
+  "text": "看看手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 189,
+  "text": "睡眠质量如何",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 190,
+  "text": "查一下我的云笔记",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 191,
+  "text": "闹钟设了吗",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 192,
+  "text": "电量多少还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 193,
+  "text": "查一下净化器状态",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 194,
+  "text": "加湿器在开着吗",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 195,
+  "text": "手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 196,
+  "text": "查一下通知",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 197,
+  "text": "帮我查手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 198,
+  "text": "查一下这台手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 199,
+  "text": "问一下还剩多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 200,
+  "text": "看看我的待办",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 201,
+  "text": "这台手机电量",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 202,
+  "text": "现在这台手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 203,
+  "text": "打开空调",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 204,
+  "text": "看看通话记录",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 205,
+  "text": "我有哪些云笔记",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 206,
+  "text": "云存储用了多少",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 207,
+  "text": "查一下未读消息",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 208,
+  "text": "看看手机通知",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 209,
+  "text": "手电筒开着吗",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 210,
+  "text": "人在传感器检测到人吗",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 211,
+  "text": "怎么缓解焦虑",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 212,
+  "text": "看看有没有短信",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 213,
+  "text": "现在还剩多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 214,
+  "text": "把屏幕亮点",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/other"
+ },
+ {
+  "id": 215,
+  "text": "我的收藏有什么",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 216,
+  "text": "现在手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 217,
+  "text": "问一下还剩多少电还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 218,
+  "text": "插排的耗电情况",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 219,
+  "text": "一道简单的家常菜怎么做",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 220,
+  "text": "帮我写个请假理由",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 221,
+  "text": "明天叫醒我",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/alarm"
+ },
+ {
+  "id": 222,
+  "text": "云盘里有什么文件",
+  "expected_domain": "CLOUD",
+  "expected_route": "CLOUD"
+ },
+ {
+  "id": 223,
+  "text": "手机存储还剩多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 224,
+  "text": "空调现在多少度",
+  "expected_domain": "MIoT",
+  "expected_route": "MIoT"
+ },
+ {
+  "id": 225,
+  "text": "看看电量多少还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 226,
+  "text": "问一下这台手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 227,
+  "text": "手机还剩多少电",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 228,
+  "text": "有什么好的火锅店",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 229,
+  "text": "推荐一家川菜",
+  "expected_domain": "CHAT",
+  "expected_route": "CHAT/agent"
+ },
+ {
+  "id": 230,
+  "text": "现在电量多少还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 231,
+  "text": "放一段白噪音",
+  "expected_domain": "MEDIA",
+  "expected_route": "MEDIA"
+ },
+ {
+  "id": 232,
+  "text": "看一下电量多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 233,
+  "text": "看一下手机电量还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ },
+ {
+  "id": 234,
+  "text": "帮我查电量多少还有多少",
+  "expected_domain": "PHONE",
+  "expected_route": "PHONE/query"
+ }
+]

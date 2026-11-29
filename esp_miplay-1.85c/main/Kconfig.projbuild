@@ -1,0 +1,18 @@
+menu "DLNA App Configuration"
+
+
+config WIFI_SSID
+    string "WiFi SSID"
+    default "YOUR_WIFI_SSID"
+    help
+	SSID (network name) for the example to connect to. Use the SoftAP
+	provisioning portal at 192.168.4.1 to store real credentials in NVS.
+
+config WIFI_PASSWORD
+    string "WiFi Password"
+    default "YOUR_WIFI_PASSWORD"
+    help
+	WiFi password (WPA or WPA2) for the example to use. Use the SoftAP
+	provisioning portal at 192.168.4.1 to store real credentials in NVS.
+
+endmenu

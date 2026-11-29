@@ -1,0 +1,34 @@
+idf_component_register(
+    SRCS
+        "xiaoai_mic.c"
+        "xiaoai_voice.c"
+        "xiaoai_aivs.c"
+        "xiaoai_tts.c"
+        "xiaoai_wake.c"
+        "xiaoai_greeting.c"
+        "xiaoai_miot.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        esp_driver_i2s
+        heap
+        esp_timer
+        chime
+        i2s_pa
+        lwip
+        esp_websocket_client
+        esp_http_client
+        esp-tls
+        mbedtls
+        esp_rom
+        esp_netif
+        esp-adf-libs
+        gmf_io
+        espressif__esp-sr
+        xiaoai_core
+        xiaoai_a2a
+        tft_display
+    PRIV_REQUIRES
+        esp_driver_gpio
+        nvs_flash
+)

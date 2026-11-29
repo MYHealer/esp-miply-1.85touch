@@ -1,0 +1,12 @@
+idf_component_register(
+    SRCS
+        "xiaoai_a2a.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        esp_websocket_client
+        esp-tls
+        mbedtls
+        jsmn
+        esp_timer
+)

@@ -1,0 +1,23 @@
+=== Python 黄金帧结构清单 ===
+de.linkType: a2a-task
+de.envelope.jsonrpc: 2.0
+de.envelope.method: message/stream
+de.envelope.params.message.kind: message
+de.envelope.params.message.role: user
+de.envelope.params.message.parts[0].kind: text
+de.envelope.params.message.metadata keys: ['agentInstruction', 'contextHint', 'contextId', 'deadline', 'leaderDeviceId', 'leaderDeviceName', 'leaderTaskDir', 'nestingDepth', 'subtaskId', 'targetDevices', 'traceparent']
+de.envelope.params.metadata keys: ['agentInstruction', 'contextHint', 'contextId', 'deadline', 'leaderDeviceId', 'leaderDeviceName', 'leaderTaskDir', 'nestingDepth', 'subtaskId', 'targetDevices', 'traceparent']
+de.mid: cid-9193262
+de.fromDevice: v1:4:pc_5b441f841b04d031e54fcba518aff353
+de.toDevices: ['v1:0:ud:7IkER5cIVwbFrpKV']
+
+req.body.msg_body: A2A message/stream
+req.body.from: 2287884510 (type=int)
+req.body.to: 2287884510 (type=int)
+req.body.cid: 1793847493260 (type=int)
+req.miuin: 2287884510 (type=int)
+req.seq: 110260
+req.body.msg_ext.message_config.from_device_id: v1:4:pc_5b441f841b04d031e54fcba518aff353
+req.body.msg_ext.message_config.to_device_id_list: ['v1:0:ud:7IkER5cIVwbFrpKV']
+req.body.from_suid: v1:4:pc_5b441f841b04d031e54fcba518aff353
+req.body.to_suid: ''

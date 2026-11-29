@@ -1,0 +1,33 @@
+{
+  "appid": 21029,
+  "service": "mitalksdk.chat.sendMsg",
+  "miuin": 2287884510,
+  "seq": 110260,
+  "upstream": {
+    "qua": "v0.0.11-web-im.js",
+    "device_info": "uniquedeviceid=v1:4:pc_5b441f841b04d031e54fcba518aff353&supportpushack=true",
+    "extra": "",
+    "flag": 0
+  },
+  "body": {
+    "from": 2287884510,
+    "to": 2287884510,
+    "cid": 1793847493260,
+    "msg_type": 1,
+    "msg_body": "A2A message/stream",
+    "msg_ext": {
+      "message_config": {
+        "from_device_id": "v1:4:pc_5b441f841b04d031e54fcba518aff353",
+        "to_device_id_list": [
+          "v1:0:ud:7IkER5cIVwbFrpKV"
+        ],
+        "device_extra": "{\"linkType\":\"a2a-task\",\"envelope\":{\"jsonrpc\":\"2.0\",\"id\":1847493260,\"method\":\"message/stream\",\"params\":{\"message\":{\"kind\":\"message\",\"role\":\"user\",\"parts\":[{\"kind\":\"text\",\"text\":\"\\u628aK50\\u7684\\u97f3\\u91cf\\u8c03\\u523050%\"}],\"messageId\":\"1a1a9a4828e-9dc60\",\"taskId\":\"gt-e7df1f998730/st0\",\"contextId\":\"gt-e7df1f998730\",\"metadata\":{\"subtaskId\":\"st0\",\"contextId\":\"gt-e7df1f998730\",\"agentInstruction\":\"\\u628aK50\\u7684\\u97f3\\u91cf\\u8c03\\u523050%\",\"contextHint\":\"\",\"leaderDeviceId\":\"v1:4:pc_5b441f841b04d031e54fcba518aff353\",\"deadline\":\"2026-11-05T10:59:13.260+08:00\",\"nestingDepth\":0,\"traceparent\":\"00-ca4a30a21a1f479c98a7f4c9188d7bc3-a0087cfd-01\",\"targetDevices\":[\"v1:0:ud:7IkER5cIVwbFrpKV\"],\"leaderTaskDir\":\"\",\"leaderDeviceName\":\"ESP32\"}},\"metadata\":{\"subtaskId\":\"st0\",\"contextId\":\"gt-e7df1f998730\",\"agentInstruction\":\"\\u628aK50\\u7684\\u97f3\\u91cf\\u8c03\\u523050%\",\"contextHint\":\"\",\"leaderDeviceId\":\"v1:4:pc_5b441f841b04d031e54fcba518aff353\",\"deadline\":\"2026-11-05T10:59:13.260+08:00\",\"nestingDepth\":0,\"traceparent\":\"00-ca4a30a21a1f479c98a7f4c9188d7bc3-a0087cfd-01\",\"targetDevices\":[\"v1:0:ud:7IkER5cIVwbFrpKV\"],\"leaderTaskDir\":\"\",\"leaderDeviceName\":\"ESP32\"}}},\"mid\":\"cid-9193262\",\"fromDevice\":\"v1:4:pc_5b441f841b04d031e54fcba518aff353\",\"toDevices\":[\"v1:0:ud:7IkER5cIVwbFrpKV\"]}"
+      }
+    },
+    "msg_status": 0,
+    "recaller": 0,
+    "refMsg": null,
+    "from_suid": "v1:4:pc_5b441f841b04d031e54fcba518aff353",
+    "to_suid": ""
+  }
+}
