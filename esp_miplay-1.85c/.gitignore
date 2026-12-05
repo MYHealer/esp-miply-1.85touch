@@ -55,6 +55,26 @@ components/libwebp/**/lib/
 components/nghttp/**/lib/
 components/mrbgems/*/src/
 
+# 例外: 构建必需的 cmake / 脚本 / 预编译库必须入库, 否则 clone 后无法独立编译.
+# 上面 env_support/scripts/lib 的忽略规则是为上游冗余文件准备的,
+# 但本仓库已把这些目录中的构建必需部分裁剪后纳入版本控制.
+!components/*/env_support/
+!components/*/*/env_support/
+!components/*/env_support/**
+!components/*/*/env_support/**
+!components/*/scripts/
+!components/*/*/scripts/
+!components/*/scripts/**
+!components/*/*/scripts/**
+!components/esp-adf-libs/*/lib/
+!components/esp-adf-libs/*/*/lib/
+!components/esp-adf-libs/*/lib/**
+!components/esp-adf-libs/*/*/lib/**
+!components/libwebp/**/lib/
+!components/libwebp/**/lib/**
+!components/nghttp/**/lib/
+!components/nghttp/**/lib/**
+
 # 例外: 以下为项目自有/已集成的组件源码, 必须纳入版本控制
 # 保持可独立编译 (勿改为目录忽略)
 # 历史遗留的 components/idf6_compat/ 忽略规则已删除 —— 顶部 CMakeLists.txt
