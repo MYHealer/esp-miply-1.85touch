@@ -3018,7 +3018,8 @@ CONFIG_LVGL_VERSION_PATCH=2
 #
 # Examples
 #
-CONFIG_LV_BUILD_EXAMPLES=y
+# LVGL 示例不参与固件（examples/ 未入库），开启会让 CMake 找不到 examples 目录
+# CONFIG_LV_BUILD_EXAMPLES is not set
 # end of Examples
 
 #
