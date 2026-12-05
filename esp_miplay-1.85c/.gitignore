@@ -2,8 +2,12 @@
 build/
 
 # ── 安全：凭据/令牌/运行私隐（本地专用，禁上传）──
+# 注意: 下面两个头文件已脱敏为公开占位(仅公开 dev_app_id, 无账号令牌),
+#       且被源码 #include, 必须入库才能编译 —— 见下方例外规则.
 xiaoai_creds.h
 xiaoai_a2a_creds.h
+!components/xiaoai_voice/include/xiaoai_creds.h
+!components/xiaoai_a2a/include/xiaoai_a2a_creds.h
 .runtime/
 flash*.log
 dep_*.log
