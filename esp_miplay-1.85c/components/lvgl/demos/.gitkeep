@@ -1,0 +1,1 @@
+# LVGL demos not vendored; directory kept so env_support/cmake/esp.cmake INCLUDE_DIRS resolves.

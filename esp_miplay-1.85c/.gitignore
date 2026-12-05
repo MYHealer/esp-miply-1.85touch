@@ -45,6 +45,12 @@ components/*/demos/
 components/*/*/demos/
 components/*/examples/
 components/*/*/examples/
+# LVGL 的 env_support/cmake/esp.cmake 把 examples/demos 作为 INCLUDE_DIRS,
+# 目录必须存在否则 CMake 报错; 仅放 .gitkeep 占位, 示例源码本身不入库.
+!components/lvgl/examples/
+!components/lvgl/examples/.gitkeep
+!components/lvgl/demos/
+!components/lvgl/demos/.gitkeep
 components/*/tests/
 components/*/*/tests/
 components/*/env_support/
