@@ -17,7 +17,11 @@ test/__pycache__/
 test/*.pyc
 
 # ── 上游大组件（registry/demo 复制 147MB，不入库）──
-espressif__esp-sr/
+# espressif__esp-sr 已按需裁剪(仅 esp32s3 库 + 唤醒/降噪模型 + TTS 头文件)后入库,
+# 以保证 clone 后可独立编译「小爱同学」本地唤醒. 见下方例外规则.
+# espressif__esp-sr/
+!espressif__esp-sr/
+!espressif__esp-sr/**
 managed_components/
 dependencies.lock
 
