@@ -22,8 +22,12 @@ static const char *TAG = "ESP_GMF_IO";
 #define IO_EVT_TASK_BLOCK_RUN_BIT  BIT(0)
 #define IO_EVT_TASK_HOLD_DONE_BIT  BIT(1)
 #define IO_EVT_TASK_SEEK_DONE_BIT  BIT(2)
+#define IO_EVT_TASK_SEEK_FAIL_BIT  BIT(3)
 
 #define ESP_GMF_IO_SEEK_POS_INVALID  UINT64_MAX
+
+#define IO_FLAG_LOAD(flag)        __atomic_load_n(&(flag), __ATOMIC_ACQUIRE)
+#define IO_FLAG_STORE(flag, val)  __atomic_store_n(&(flag), (val), __ATOMIC_RELEASE)
 
 static esp_gmf_err_t esp_gmf_io_update_speed_stats(esp_gmf_io_handle_t handle, uint32_t bytes, uint64_t time_ms)
 {
@@ -90,7 +94,13 @@ static esp_gmf_job_err_t io_process_read(esp_gmf_io_handle_t handle)
             }
         } else {
             esp_gmf_db_abort(io->data_bus);
-            job_err = ESP_GMF_JOB_ERR_FAIL;
+            /* A pending seek shuts down a blocking driver read (e.g. HTTP recv). Treat that
+             * as abort so the IO task can run the seek instead of stopping on FAIL. */
+            if (io->seek_pos != ESP_GMF_IO_SEEK_POS_INVALID) {
+                job_err = ESP_GMF_JOB_ERR_ABORT;
+            } else {
+                job_err = ESP_GMF_JOB_ERR_FAIL;
+            }
         }
         io->release_read(handle, &payload, portMAX_DELAY);
     } else {
@@ -132,7 +142,7 @@ static esp_gmf_job_err_t io_process_write(esp_gmf_io_handle_t handle)
         } else {
             job_err = ESP_GMF_JOB_ERR_FAIL;
         }
-        if (blk.is_last) {
+        if (blk.is_last && (job_err == ESP_GMF_JOB_ERR_OK)) {
             job_err = ESP_GMF_JOB_ERR_DONE;
         }
     } else if (blk.valid_size == 0 && blk.is_last) {
@@ -153,15 +163,29 @@ static esp_gmf_err_t seek_in_cache(esp_gmf_io_t *io, uint64_t seek_pos)
         uint32_t filled_size = 0;
         esp_gmf_db_get_filled_size(io->data_bus, &filled_size);
         if ((uint64_t)filled_size >= drop_bytes) {
-            if (drop_bytes > 0) {
+            uint64_t remaining = drop_bytes;
+            while (remaining > 0) {
+                uint32_t chunk = (remaining > UINT32_MAX) ? UINT32_MAX : (uint32_t)remaining;
                 esp_gmf_data_bus_block_t blk = {0};
-                if (esp_gmf_db_acquire_read(io->data_bus, &blk, drop_bytes, portMAX_DELAY) != ESP_GMF_IO_OK) {
+                if (esp_gmf_db_acquire_read(io->data_bus, &blk, chunk, portMAX_DELAY) != ESP_GMF_IO_OK) {
                     return ESP_GMF_ERR_FAIL;
                 }
-                esp_gmf_db_release_read(io->data_bus, &blk, portMAX_DELAY);
+                if (blk.valid_size == 0) {
+                    esp_gmf_db_release_read(io->data_bus, &blk, portMAX_DELAY);
+                    return ESP_GMF_ERR_FAIL;
+                }
+                if ((uint64_t)blk.valid_size > remaining) {
+                    blk.valid_size = (uint32_t)remaining;
+                }
+                uint32_t consumed = blk.valid_size;
+                if (esp_gmf_db_release_read(io->data_bus, &blk, portMAX_DELAY) != ESP_GMF_IO_OK) {
+                    return ESP_GMF_ERR_FAIL;
+                }
+                esp_gmf_info_file_update_pos(&io->attr, consumed);
+                remaining -= consumed;
             }
-            esp_gmf_io_set_pos(io, seek_pos);
-            ESP_LOGI(TAG, "Seek within buffer, drop %llu bytes, seek to %llu, [%p-%s]", drop_bytes, seek_pos, io, OBJ_GET_TAG(io));
+            ESP_LOGI(TAG, "Seek within buffer, [%p-%s], drop %llu bytes, seek to %llu",
+                     io, OBJ_GET_TAG(io), drop_bytes, seek_pos);
             return ESP_GMF_ERR_OK;
         }
     }
@@ -176,16 +200,18 @@ static esp_gmf_job_err_t esp_gmf_io_process(esp_gmf_io_handle_t handle, void *pa
         esp_gmf_db_reset(io->data_bus);
         esp_gmf_err_t ret = io->seek(handle, io->seek_pos);
         io->seek_pos = ESP_GMF_IO_SEEK_POS_INVALID;
-        xEventGroupSetBits((EventGroupHandle_t)io->evt_group, IO_EVT_TASK_SEEK_DONE_BIT);
+        /* Report the seek result to the waiting caller together with the completion */
+        xEventGroupSetBits((EventGroupHandle_t)io->evt_group,
+                           (ret == ESP_GMF_ERR_OK) ? IO_EVT_TASK_SEEK_DONE_BIT : (IO_EVT_TASK_SEEK_DONE_BIT | IO_EVT_TASK_SEEK_FAIL_BIT));
         if (ret != ESP_GMF_ERR_OK) {
             ESP_LOGE(TAG, "IO seek failed, [%p-%s]", io, OBJ_GET_TAG(io));
             return ESP_GMF_JOB_ERR_FAIL;
         }
     }
-    if (io->_is_hold) {
+    if (IO_FLAG_LOAD(io->_is_hold)) {
         ESP_LOGD(TAG, "IO process task holding, [%p-%s]", io, OBJ_GET_TAG(io));
         xEventGroupWaitBits((EventGroupHandle_t)io->evt_group, IO_EVT_TASK_HOLD_DONE_BIT, pdTRUE, pdFALSE, portMAX_DELAY);
-        io->_is_hold = 0;
+        IO_FLAG_STORE(io->_is_hold, 0);
         ESP_LOGD(TAG, "IO process task resumed, [%p-%s]", io, OBJ_GET_TAG(io));
     }
     esp_gmf_job_err_t ret = ESP_GMF_JOB_ERR_OK;
@@ -194,7 +220,7 @@ static esp_gmf_job_err_t esp_gmf_io_process(esp_gmf_io_handle_t handle, void *pa
     } else if (io->dir == ESP_GMF_IO_DIR_WRITER) {
         ret = io_process_write(handle);
     }
-    if (ret == ESP_GMF_JOB_ERR_ABORT && (io->_is_hold || io->seek_pos != ESP_GMF_IO_SEEK_POS_INVALID)) {
+    if (ret == ESP_GMF_JOB_ERR_ABORT && (IO_FLAG_LOAD(io->_is_hold) || io->seek_pos != ESP_GMF_IO_SEEK_POS_INVALID)) {
         return ESP_GMF_JOB_ERR_OK;
     }
     return ret;
@@ -231,6 +257,9 @@ esp_gmf_err_t esp_gmf_io_init(esp_gmf_io_handle_t handle, esp_gmf_io_cfg_t *io_c
     } else {
         memset(&io->io_cfg, 0, sizeof(esp_gmf_io_cfg_t));
     }
+    if ((io->io_cfg.thread.stack > 0) && (io->io_cfg.buffer_cfg.buffer_size > 0)) {
+        io->type = ESP_GMF_IO_TYPE_BLOCK;
+    }
     return esp_gmf_info_file_init(&io->attr);
 }
 
@@ -239,6 +268,18 @@ esp_gmf_err_t esp_gmf_io_deinit(esp_gmf_io_handle_t handle)
     ESP_GMF_NULL_CHECK(TAG, handle, return ESP_GMF_ERR_INVALID_ARG);
     esp_gmf_io_t *io = (esp_gmf_io_t *)handle;
     return esp_gmf_info_file_deinit(&io->attr);
+}
+
+esp_gmf_err_t esp_gmf_io_set_buffer_align(esp_gmf_io_handle_t handle, uint8_t addr_align, uint8_t size_align)
+{
+    ESP_GMF_NULL_CHECK(TAG, handle, return ESP_GMF_ERR_INVALID_ARG);
+    esp_gmf_io_t *io = (esp_gmf_io_t *)handle;
+    if (io->data_bus) {
+        return ESP_GMF_ERR_INVALID_STATE;
+    }
+    io->buf_addr_aligned = addr_align;
+    io->buf_size_aligned = size_align;
+    return ESP_GMF_ERR_OK;
 }
 
 esp_gmf_err_t esp_gmf_io_enable_speed_monitor(esp_gmf_io_handle_t handle, bool enabled)
@@ -291,9 +332,9 @@ esp_gmf_err_t esp_gmf_io_open(esp_gmf_io_handle_t handle)
 {
     ESP_GMF_NULL_CHECK(TAG, handle, return ESP_GMF_ERR_INVALID_ARG);
     esp_gmf_io_t *io = (esp_gmf_io_t *)handle;
-    io->_is_done = 0;
-    io->_is_abort = 0;
-    io->_is_hold = 0;
+    IO_FLAG_STORE(io->_is_done, 0);
+    IO_FLAG_STORE(io->_is_abort, 0);
+    IO_FLAG_STORE(io->_is_hold, 0);
     io->seek_pos = ESP_GMF_IO_SEEK_POS_INVALID;
     io->task_timeout_ms = 1000;
     io->evt_group = NULL;
@@ -312,6 +353,15 @@ esp_gmf_err_t esp_gmf_io_open(esp_gmf_io_handle_t handle)
             esp_gmf_data_bus_type_t db_type = 0;
             esp_gmf_db_get_type(io->data_bus, &db_type);
             io->type = db_type;
+            if ((io->buf_addr_aligned > 1) || (io->buf_size_aligned > 1)) {
+                ret = esp_gmf_db_set_align(io->data_bus, io->buf_addr_aligned, io->buf_size_aligned);
+                if (ret != ESP_GMF_ERR_OK) {
+                    ESP_LOGE(TAG, "Failed to align data bus, addr:%d, size:%d", io->buf_addr_aligned, io->buf_size_aligned);
+                    esp_gmf_db_deinit(io->data_bus);
+                    io->data_bus = NULL;
+                    return ret;
+                }
+            }
             ESP_LOGD(TAG, "Created data bus: %p, type: %d, size: %d", io->data_bus, io->type, io_cfg->buffer_cfg.buffer_size);
         } else {
             ESP_LOGE(TAG, "Failed to create data bus");
@@ -372,7 +422,8 @@ esp_gmf_err_t esp_gmf_io_seek(esp_gmf_io_handle_t handle, uint64_t seek_byte_pos
         return ESP_GMF_ERR_NOT_SUPPORT;
     }
     if (info.size > 0 && seek_byte_pos > info.size) {
-        ESP_LOGE(TAG, "The seek position is out of range, pos %llu > %llu, io: %p-%s", seek_byte_pos, info.size, io, OBJ_GET_TAG(io));
+        ESP_LOGE(TAG, "The seek position is out of range, io: %p-%s, pos %llu > %llu",
+                 io, OBJ_GET_TAG(io), seek_byte_pos, info.size);
         return ESP_GMF_ERR_OUT_OF_RANGE;
     }
     int ret = ESP_GMF_ERR_OK;
@@ -384,6 +435,10 @@ esp_gmf_err_t esp_gmf_io_seek(esp_gmf_io_handle_t handle, uint64_t seek_byte_pos
         /* Set position as subclasses might rely on the updated position to perform the seek (e.g., HTTP range header) */
         esp_gmf_io_set_pos(io, seek_byte_pos);
         esp_gmf_db_abort(io->data_bus);
+        /* Unblock a reader stuck in the driver (HTTP recv). Writer prev_close finishes a POST. */
+        if (io->dir == ESP_GMF_IO_DIR_READER && io->prev_close) {
+            io->prev_close(io);
+        }
         esp_gmf_event_state_t st;
         esp_gmf_task_get_state(io->task_hd, &st);
         if (st == ESP_GMF_EVENT_STATE_FINISHED || st == ESP_GMF_EVENT_STATE_STOPPED || st == ESP_GMF_EVENT_STATE_ERROR) {
@@ -392,9 +447,14 @@ esp_gmf_err_t esp_gmf_io_seek(esp_gmf_io_handle_t handle, uint64_t seek_byte_pos
             io_register_task(handle);
             esp_gmf_task_run(io->task_hd);
         }
-        ESP_LOGD(TAG, "Async seek requested to %llu, [%p-%s]", seek_byte_pos, io, OBJ_GET_TAG(io));
-        xEventGroupWaitBits((EventGroupHandle_t)io->evt_group, IO_EVT_TASK_SEEK_DONE_BIT, pdTRUE, pdFALSE, portMAX_DELAY);
-        ESP_LOGD(TAG, "Async seek done to %llu, [%p-%s]", seek_byte_pos, io, OBJ_GET_TAG(io));
+        ESP_LOGD(TAG, "Async seek requested, [%p-%s], to %llu", io, OBJ_GET_TAG(io), seek_byte_pos);
+        EventBits_t bits = xEventGroupWaitBits((EventGroupHandle_t)io->evt_group, IO_EVT_TASK_SEEK_DONE_BIT | IO_EVT_TASK_SEEK_FAIL_BIT,
+                                               pdTRUE, pdFALSE, portMAX_DELAY);
+        if (bits & IO_EVT_TASK_SEEK_FAIL_BIT) {
+            ESP_LOGE(TAG, "Async seek failed, [%p-%s], to %llu", io, OBJ_GET_TAG(io), seek_byte_pos);
+            return ESP_GMF_ERR_FAIL;
+        }
+        ESP_LOGD(TAG, "Async seek done, [%p-%s], to %llu", io, OBJ_GET_TAG(io), seek_byte_pos);
     } else {
         /* Set position as subclasses might rely on the updated position to perform the seek (e.g., HTTP range header) */
         esp_gmf_io_set_pos(io, seek_byte_pos);
@@ -411,15 +471,17 @@ esp_gmf_err_t esp_gmf_io_close(esp_gmf_io_handle_t handle)
         return ESP_GMF_ERR_NOT_READY;
     }
     ESP_LOGD(TAG, "%s, [%p-%s]", __func__, io, OBJ_GET_TAG(io));
-    if (io->task_hd && io->task_timeout_ms > 0) {
+    if (io->dir == ESP_GMF_IO_DIR_WRITER && io->task_hd && io->task_timeout_ms > 0
+        && !IO_FLAG_LOAD(io->_is_abort) && !IO_FLAG_LOAD(io->_is_hold)) {
         xEventGroupWaitBits((EventGroupHandle_t)io->evt_group, IO_EVT_TASK_BLOCK_RUN_BIT, pdTRUE, pdFALSE, pdMS_TO_TICKS(io->task_timeout_ms));
     }
+    IO_FLAG_STORE(io->_is_abort, 1);
     if (io->prev_close) {
         io->prev_close(io);
     }
     if (io->data_bus && io->task_hd) {
         esp_gmf_db_abort(io->data_bus);
-        if (io->_is_hold) {
+        if (IO_FLAG_LOAD(io->_is_hold)) {
             xEventGroupSetBits((EventGroupHandle_t)io->evt_group, IO_EVT_TASK_HOLD_DONE_BIT);
         }
         esp_gmf_task_deinit(io->task_hd);
@@ -443,11 +505,11 @@ esp_gmf_err_io_t esp_gmf_io_acquire_read(esp_gmf_io_handle_t handle, esp_gmf_pay
     ESP_GMF_NULL_CHECK(TAG, handle, return ESP_GMF_IO_FAIL);
     ESP_GMF_NULL_CHECK(TAG, load, return ESP_GMF_IO_FAIL);
     esp_gmf_io_t *io = (esp_gmf_io_t *)handle;
-    if (io->_is_abort) {
+    if (IO_FLAG_LOAD(io->_is_abort)) {
         load->valid_size = 0;
         return ESP_GMF_IO_ABORT;
     }
-    if (io->_is_done) {
+    if (IO_FLAG_LOAD(io->_is_done)) {
         load->valid_size = 0;
         load->is_done = true;
         return ESP_GMF_IO_OK;
@@ -485,11 +547,11 @@ esp_gmf_err_io_t esp_gmf_io_release_read(esp_gmf_io_handle_t handle, esp_gmf_pay
     ESP_GMF_NULL_CHECK(TAG, load, return ESP_GMF_IO_FAIL);
     esp_gmf_io_t *io = (esp_gmf_io_t *)handle;
     esp_gmf_err_io_t ret = ESP_GMF_IO_OK;
-    if (io->_is_abort) {
+    if (IO_FLAG_LOAD(io->_is_abort)) {
         load->valid_size = 0;
         return ESP_GMF_IO_ABORT;
     }
-    if (io->_is_done) {
+    if (IO_FLAG_LOAD(io->_is_done)) {
         load->valid_size = 0;
         load->is_done = true;
         return ESP_GMF_IO_OK;
@@ -523,11 +585,11 @@ esp_gmf_err_io_t esp_gmf_io_acquire_write(esp_gmf_io_handle_t handle, esp_gmf_pa
     ESP_GMF_NULL_CHECK(TAG, handle, return ESP_GMF_IO_FAIL);
     ESP_GMF_NULL_CHECK(TAG, load, return ESP_GMF_IO_FAIL);
     esp_gmf_io_t *io = (esp_gmf_io_t *)handle;
-    if (io->_is_abort) {
+    if (IO_FLAG_LOAD(io->_is_abort)) {
         load->valid_size = 0;
         return ESP_GMF_IO_ABORT;
     }
-    if (io->_is_done) {
+    if (IO_FLAG_LOAD(io->_is_done)) {
         load->valid_size = 0;
         load->is_done = true;
         return ESP_GMF_IO_OK;
@@ -554,11 +616,11 @@ esp_gmf_err_io_t esp_gmf_io_release_write(esp_gmf_io_handle_t handle, esp_gmf_pa
     ESP_GMF_NULL_CHECK(TAG, load, return ESP_GMF_IO_FAIL);
     esp_gmf_io_t *io = (esp_gmf_io_t *)handle;
     esp_gmf_err_io_t ret = ESP_GMF_IO_OK;
-    if (io->_is_abort) {
+    if (IO_FLAG_LOAD(io->_is_abort)) {
         load->valid_size = 0;
         return ESP_GMF_IO_ABORT;
     }
-    if (io->_is_done) {
+    if (IO_FLAG_LOAD(io->_is_done)) {
         load->valid_size = 0;
         load->is_done = true;
         return ESP_GMF_IO_OK;
@@ -700,8 +762,8 @@ esp_gmf_err_t esp_gmf_io_reset(esp_gmf_io_handle_t handle)
     esp_gmf_io_t *io = (esp_gmf_io_t *)handle;
     int ret = ESP_GMF_ERR_OK;
 
-    io->_is_done = 0;
-    io->_is_abort = 0;
+    IO_FLAG_STORE(io->_is_done, 0);
+    IO_FLAG_STORE(io->_is_abort, 0);
     io->seek_pos = ESP_GMF_IO_SEEK_POS_INVALID;
     esp_gmf_io_set_pos(handle, 0);
     esp_gmf_io_set_size(handle, 0);
@@ -713,8 +775,9 @@ esp_gmf_err_t esp_gmf_io_reset(esp_gmf_io_handle_t handle)
         ret = io->reset(io);
     }
     if (io->task_hd) {
-        io->_is_hold = 0;
-        xEventGroupClearBits((EventGroupHandle_t)io->evt_group, IO_EVT_TASK_BLOCK_RUN_BIT | IO_EVT_TASK_HOLD_DONE_BIT | IO_EVT_TASK_SEEK_DONE_BIT);
+        IO_FLAG_STORE(io->_is_hold, 0);
+        xEventGroupClearBits((EventGroupHandle_t)io->evt_group,
+                             IO_EVT_TASK_BLOCK_RUN_BIT | IO_EVT_TASK_HOLD_DONE_BIT | IO_EVT_TASK_SEEK_DONE_BIT | IO_EVT_TASK_SEEK_FAIL_BIT);
         esp_gmf_task_reset(io->task_hd);
         io_register_task(handle);
     }
@@ -730,8 +793,8 @@ esp_gmf_err_t esp_gmf_io_reload(esp_gmf_io_handle_t handle, const char *uri)
     if (io->reload == NULL) {
         return ESP_GMF_ERR_NOT_SUPPORT;
     }
-    io->_is_done = 0;
-    io->_is_abort = 0;
+    IO_FLAG_STORE(io->_is_done, 0);
+    IO_FLAG_STORE(io->_is_abort, 0);
     io->seek_pos = ESP_GMF_IO_SEEK_POS_INVALID;
     esp_gmf_io_set_pos(handle, 0);
     esp_gmf_io_set_size(handle, 0);
@@ -745,8 +808,9 @@ esp_gmf_err_t esp_gmf_io_reload(esp_gmf_io_handle_t handle, const char *uri)
     ESP_GMF_RET_ON_ERROR(TAG, ret, return ret, "esp_gmf_io_reload failed");
 
     if (io->task_hd) {
-        io->_is_hold = 0;
-        xEventGroupClearBits((EventGroupHandle_t)io->evt_group, IO_EVT_TASK_BLOCK_RUN_BIT | IO_EVT_TASK_HOLD_DONE_BIT | IO_EVT_TASK_SEEK_DONE_BIT);
+        IO_FLAG_STORE(io->_is_hold, 0);
+        xEventGroupClearBits((EventGroupHandle_t)io->evt_group,
+                             IO_EVT_TASK_BLOCK_RUN_BIT | IO_EVT_TASK_HOLD_DONE_BIT | IO_EVT_TASK_SEEK_DONE_BIT | IO_EVT_TASK_SEEK_FAIL_BIT);
         esp_gmf_task_reset(io->task_hd);
         io_register_task(handle);
         ret = esp_gmf_task_run(io->task_hd);
@@ -759,11 +823,11 @@ esp_gmf_err_t esp_gmf_io_done(esp_gmf_io_handle_t handle)
 {
     ESP_GMF_NULL_CHECK(TAG, handle, return ESP_GMF_ERR_INVALID_ARG);
     esp_gmf_io_t *io = (esp_gmf_io_t *)handle;
-    io->_is_done = 1;
+    IO_FLAG_STORE(io->_is_done, 1);
     if (io->data_bus && io->task_hd) {
-        if (!io->_is_hold) {
+        if (!IO_FLAG_LOAD(io->_is_hold)) {
             xEventGroupClearBits((EventGroupHandle_t)io->evt_group, IO_EVT_TASK_HOLD_DONE_BIT);
-            io->_is_hold = 1;
+            IO_FLAG_STORE(io->_is_hold, 1);
         }
         esp_gmf_db_abort(io->data_bus);
     }
@@ -774,11 +838,11 @@ esp_gmf_err_t esp_gmf_io_clear_done(esp_gmf_io_handle_t handle)
 {
     ESP_GMF_NULL_CHECK(TAG, handle, return ESP_GMF_ERR_INVALID_ARG);
     esp_gmf_io_t *io = (esp_gmf_io_t *)handle;
-    io->_is_done = 0;
+    IO_FLAG_STORE(io->_is_done, 0);
     esp_gmf_io_set_pos(handle, 0);
     if (io->data_bus && io->task_hd) {
         esp_gmf_db_reset(io->data_bus);
-        if (io->_is_hold) {
+        if (IO_FLAG_LOAD(io->_is_hold)) {
             xEventGroupSetBits((EventGroupHandle_t)io->evt_group, IO_EVT_TASK_HOLD_DONE_BIT);
         }
     }
@@ -789,11 +853,11 @@ esp_gmf_err_t esp_gmf_io_abort(esp_gmf_io_handle_t handle)
 {
     ESP_GMF_NULL_CHECK(TAG, handle, return ESP_GMF_ERR_INVALID_ARG);
     esp_gmf_io_t *io = (esp_gmf_io_t *)handle;
-    io->_is_abort = 1;
+    IO_FLAG_STORE(io->_is_abort, 1);
     if (io->data_bus && io->task_hd) {
-        if (!io->_is_hold) {
+        if (!IO_FLAG_LOAD(io->_is_hold)) {
             xEventGroupClearBits((EventGroupHandle_t)io->evt_group, IO_EVT_TASK_HOLD_DONE_BIT);
-            io->_is_hold = 1;
+            IO_FLAG_STORE(io->_is_hold, 1);
         }
         esp_gmf_db_abort(io->data_bus);
     }
@@ -804,10 +868,10 @@ esp_gmf_err_t esp_gmf_io_clear_abort(esp_gmf_io_handle_t handle)
 {
     ESP_GMF_NULL_CHECK(TAG, handle, return ESP_GMF_ERR_INVALID_ARG);
     esp_gmf_io_t *io = (esp_gmf_io_t *)handle;
-    io->_is_abort = 0;
+    IO_FLAG_STORE(io->_is_abort, 0);
     if (io->data_bus && io->task_hd) {
         esp_gmf_db_clear_abort(io->data_bus);
-        if (io->_is_hold) {
+        if (IO_FLAG_LOAD(io->_is_hold)) {
             xEventGroupSetBits((EventGroupHandle_t)io->evt_group, IO_EVT_TASK_HOLD_DONE_BIT);
         }
     }

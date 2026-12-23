@@ -131,7 +131,7 @@ void *esp_gmf_oal_calloc_inner(size_t n, size_t size)
 {
     void *data = NULL;
 #if CONFIG_SPIRAM_BOOT_INIT
-    data = heap_caps_calloc_prefer(n, size, 2, MALLOC_CAP_DEFAULT | MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_DEFAULT | MALLOC_CAP_INTERNAL);
+    data = heap_caps_calloc_prefer(n, size, 2, MALLOC_CAP_DEFAULT | MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT, MALLOC_CAP_DEFAULT | MALLOC_CAP_SPIRAM);
 #else
     data = heap_caps_calloc(n, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 #endif  /* CONFIG_SPIRAM_BOOT_INIT */

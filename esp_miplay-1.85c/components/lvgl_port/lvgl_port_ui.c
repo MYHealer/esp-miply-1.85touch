@@ -2875,13 +2875,6 @@ void lvgl_port_ui_set_progress(int position_sec, int duration_sec) {
 static void _cover_anim_cb(void *obj, int32_t v)
 {
     (void)obj;
-    /* [DBG] 每 128 帧打一次：确认旋转动画在跑（旋转 → transformed 慢路径）。
-     * 若投屏时这里刷屏，说明封面每帧都在走 RGB565A8 分块重绘。 */
-    static uint32_t s_dbg_n = 0;
-    if ((s_dbg_n++ & 0x7F) == 0) {
-        ESP_LOGW(TAG, "[DBG] cover rotate frame=%u angle=%d core=%d",
-                 (unsigned)s_dbg_n, (int)v, xPortGetCoreID());
-    }
     if (s_cover_img) lv_img_set_angle(s_cover_img, v);
 }
 

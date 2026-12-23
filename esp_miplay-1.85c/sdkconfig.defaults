@@ -2700,7 +2700,9 @@ CONFIG_LV_USE_CLIB_SPRINTF=y
 #
 # HAL Settings
 #
-CONFIG_LV_DEF_REFR_PERIOD=33
+# 10ms 刷新周期（与 legacy 一致）：33ms 把封面旋转/歌名滚动硬限在 30fps 显卡顿，
+# 实际帧率由 QSPI 带宽与 transformed 慢路径决定，放宽周期后能跑到硬件上限。
+CONFIG_LV_DEF_REFR_PERIOD=10
 CONFIG_LV_DPI_DEF=130
 # end of HAL Settings
 

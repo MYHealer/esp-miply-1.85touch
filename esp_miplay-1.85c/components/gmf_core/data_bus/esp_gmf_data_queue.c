@@ -142,11 +142,6 @@ static bool data_queue_have_data_locked(esp_gmf_data_queue_t *queue)
     return true;
 }
 
-static bool data_queue_have_data_from_last(esp_gmf_data_queue_t *queue)
-{
-    return queue->filled ? true : false;
-}
-
 static int data_queue_get_available_size(esp_gmf_data_queue_t *queue)
 {
     if (queue->wp > queue->rp) {
@@ -471,6 +466,7 @@ int esp_gmf_data_queue_peek_release(esp_gmf_data_queue_t *queue)
     if (queue) {
         esp_gmf_oal_mutex_lock(queue->lock);
         queue->user--;
+        data_queue_release_user(queue);
         esp_gmf_oal_mutex_unlock(queue->lock);
         return 0;
     }
@@ -679,7 +675,8 @@ esp_gmf_err_io_t esp_gmf_data_queue_db_release_read(esp_gmf_db_handle_t handle, 
         return ESP_GMF_IO_FAIL;
     }
     esp_gmf_data_queue_bus_t *bus = (esp_gmf_data_queue_bus_t *)handle;
-    if (blk != NULL && blk->is_last && blk->valid_size == 0) {
+    /* Only the "write done, queue empty" acquire returns no record (buf is NULL), nothing to release then */
+    if (blk != NULL && blk->buf == NULL && blk->is_last && blk->valid_size == 0) {
         return ESP_GMF_IO_OK;
     }
     return esp_gmf_data_queue_release_read(bus->queue) == 0 ? ESP_GMF_IO_OK : ESP_GMF_IO_FAIL;

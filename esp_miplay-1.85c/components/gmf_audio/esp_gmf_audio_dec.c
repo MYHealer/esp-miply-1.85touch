@@ -22,7 +22,7 @@
 #include "esp_gmf_audio_helper.h"
 #include "esp_gmf_oal_mutex.h"
 
-#define DEFAULT_DEC_OUTPUT_BUFFER_SIZE  (4608)
+#define DEFAULT_DEC_OUTPUT_BUFFER_SIZE  (1024)
 #define SIMPLE_DEC_MIN_DETECT_TYPE_SIZE (10)
 #define TS_PACKET_SYNC_BYTE             (0x47)
 #define TS_PACKET_BYTE                  (188)
@@ -145,8 +145,9 @@ static esp_gmf_err_t _dec_caps_iter_fun(uint32_t attr_index, esp_gmf_cap_attr_t 
         case 0: {
             const static uint32_t support_dec_type[] = {ESP_FOURCC_MP3, ESP_FOURCC_AAC, ESP_FOURCC_OPUS, ESP_FOURCC_FLAC, ESP_FOURCC_AMRNB, ESP_FOURCC_AMRWB, ESP_FOURCC_ALAC,
                                                         ESP_FOURCC_M4A, ESP_FOURCC_ALAW, ESP_FOURCC_ULAW, ESP_FOURCC_LC3, ESP_FOURCC_SBC, ESP_FOURCC_PCM,
-                                                        ESP_FOURCC_VORBIS, ESP_FOURCC_OGG, ESP_FOURCC_G722};
-            ESP_GMF_CAP_ATTR_SET_DISCRETE(attr, ESP_FOURCC_TO_INT('T', 'Y', 'P', 'E'),  (uint32_t *) &support_dec_type,
+                                                        ESP_FOURCC_VORBIS, ESP_FOURCC_OGG, ESP_FOURCC_G722,
+                                                        ESP_FOURCC_G726, ESP_FOURCC_MS_ADPCM};
+            ESP_GMF_CAP_ATTR_SET_DISCRETE(attr, ESP_FOURCC_TO_INT('T', 'Y', 'P', 'E'), (uint32_t *)&support_dec_type,
                                           sizeof(support_dec_type) / sizeof(uint32_t), sizeof(uint32_t));
             break;
         }
@@ -324,6 +325,41 @@ static esp_gmf_err_t audio_dec_reconfig_dec_by_sound_info(esp_gmf_element_handle
                 g722_cfg->bitrate = info->bitrate;
             }
             break;
+        case ESP_AUDIO_SIMPLE_DEC_TYPE_G726:
+            if (dec_cfg->dec_cfg == NULL) {
+                esp_g726_dec_cfg_t g726_cfg = {
+                    .sample_rate = 8000,
+                    .bitrate = 32000,
+                    .packed = true,
+                };
+                ret = audio_dec_set_subcfg(dec_cfg, &g726_cfg, sizeof(esp_g726_dec_cfg_t));
+                ESP_GMF_RET_ON_NOT_OK(TAG, ret, return ret, "Failed to set G726 decoder configuration");
+            }
+            esp_g726_dec_cfg_t *g726_cfg = (esp_g726_dec_cfg_t *)dec_cfg->dec_cfg;
+            g726_cfg->sample_rate = info->sample_rates > 0 ? info->sample_rates : g726_cfg->sample_rate;
+            if (info->bitrate > 0) {
+                g726_cfg->bitrate = info->bitrate;
+            }
+            break;
+        case ESP_AUDIO_SIMPLE_DEC_TYPE_MS_ADPCM:
+            if (dec_cfg->dec_cfg == NULL) {
+                esp_ms_adpcm_dec_cfg_t ms_adpcm_cfg = {
+                    .sample_rate = 16000,
+                    .channel = ESP_AUDIO_MONO,
+                    .bits_per_sample = 4,
+                    .block_size = 256,
+                };
+                ret = audio_dec_set_subcfg(dec_cfg, &ms_adpcm_cfg, sizeof(esp_ms_adpcm_dec_cfg_t));
+                ESP_GMF_RET_ON_NOT_OK(TAG, ret, return ret, "Failed to set MS-ADPCM decoder configuration");
+            }
+            esp_ms_adpcm_dec_cfg_t *ms_adpcm_cfg = (esp_ms_adpcm_dec_cfg_t *)dec_cfg->dec_cfg;
+            if (info->sample_rates > 0) {
+                ms_adpcm_cfg->sample_rate = info->sample_rates;
+            }
+            if (info->channels > 0) {
+                ms_adpcm_cfg->channel = info->channels;
+            }
+            break;
         default:
             dec_cfg->dec_type = ESP_AUDIO_SIMPLE_DEC_TYPE_NONE;
             ESP_LOGW(TAG, "Not support for simple decoder type %ld", info->format_id);
@@ -355,7 +391,7 @@ static esp_gmf_job_err_t esp_gmf_audio_dec_open(esp_gmf_element_handle_t self, v
     esp_audio_simple_dec_cfg_t *dec_cfg = (esp_audio_simple_dec_cfg_t *)OBJ_GET_CFG(self);
     ESP_GMF_NULL_CHECK(TAG, dec_cfg, return ESP_GMF_ERR_FAIL);
     esp_gmf_job_err_t ret = ESP_GMF_JOB_ERR_OK;
-    esp_gmf_oal_mutex_lock(((esp_gmf_audio_element_t *)self)->lock);
+    esp_gmf_oal_mutex_lock(ESP_GMF_ELEMENT_GET(self)->lock);
     // If the decoder is a frame decoder, no need to probe type, open it directly
     if ((esp_gmf_audio_helper_is_frame_dec(dec_cfg->dec_type) || dec_cfg->use_frame_dec == true) &&
         (audio_dec->is_opened == false)) {
@@ -367,7 +403,7 @@ static esp_gmf_job_err_t esp_gmf_audio_dec_open(esp_gmf_element_handle_t self, v
     audio_dec->buf_size = DEFAULT_DEC_OUTPUT_BUFFER_SIZE;
     audio_dec->need_reopen = false;
 __aud_dec_open_exit:
-    esp_gmf_oal_mutex_unlock(((esp_gmf_audio_element_t *)self)->lock);
+    esp_gmf_oal_mutex_unlock(ESP_GMF_ELEMENT_GET(self)->lock);
     ESP_LOGD(TAG, "Open, el: %p, cfg: %p, type: %s", self, dec_cfg, esp_audio_simple_dec_get_name(dec_cfg->dec_type));
     return ret;
 }
@@ -376,13 +412,13 @@ static esp_gmf_job_err_t esp_gmf_audio_dec_close(esp_gmf_element_handle_t self, 
 {
     ESP_LOGD(TAG, "Closed, %p", self);
     esp_gmf_audio_dec_t *audio_dec = (esp_gmf_audio_dec_t *)self;
-    esp_gmf_oal_mutex_lock(((esp_gmf_audio_element_t *)self)->lock);
+    esp_gmf_oal_mutex_lock(ESP_GMF_ELEMENT_GET(self)->lock);
     if (audio_dec->dec_hd != NULL) {
         esp_audio_simple_dec_close(audio_dec->dec_hd);
         audio_dec->is_opened = false;
         audio_dec->dec_hd = NULL;
     }
-    esp_gmf_oal_mutex_unlock(((esp_gmf_audio_element_t *)self)->lock);
+    esp_gmf_oal_mutex_unlock(ESP_GMF_ELEMENT_GET(self)->lock);
     audio_dec->pts = 0;
     esp_gmf_info_sound_t snd_info = {0};
     audio_dec->in_load = NULL;
@@ -600,11 +636,13 @@ static esp_gmf_err_t _load_dec_methods_func(esp_gmf_element_handle_t handle)
     ret = esp_gmf_args_desc_append(&sndinfo_args, AMETHOD_ARG(DECODER, RECONFIG_BY_SND_INFO, INFO_SAMPLERATE), ESP_GMF_ARGS_TYPE_INT32,
                                    sizeof(int32_t), offsetof(esp_gmf_info_sound_t, sample_rates));
     ESP_GMF_RET_ON_NOT_OK(TAG, ret, return ret, "Failed to append sample_rates argument");
-    ret = esp_gmf_args_desc_append(&sndinfo_args, AMETHOD_ARG(DECODER, RECONFIG_BY_SND_INFO, INFO_CHANNEL), ESP_GMF_ARGS_TYPE_INT8,
-                                   sizeof(int8_t), 12);
+    ret = esp_gmf_args_desc_append(&sndinfo_args,
+                                   AMETHOD_ARG(DECODER, RECONFIG_BY_SND_INFO, INFO_CHANNEL),
+                                   ESP_GMF_ARGS_TYPE_UINT8, sizeof(uint8_t), 12);
     ESP_GMF_RET_ON_NOT_OK(TAG, ret, return ret, "Failed to append channels argument");
-    ret = esp_gmf_args_desc_append(&sndinfo_args, AMETHOD_ARG(DECODER, RECONFIG_BY_SND_INFO, INFO_BITS), ESP_GMF_ARGS_TYPE_INT8,
-                                   sizeof(int8_t), 13);
+    ret = esp_gmf_args_desc_append(&sndinfo_args,
+                                   AMETHOD_ARG(DECODER, RECONFIG_BY_SND_INFO, INFO_BITS),
+                                   ESP_GMF_ARGS_TYPE_UINT8, sizeof(uint8_t), 13);
     ESP_GMF_RET_ON_NOT_OK(TAG, ret, return ret, "Failed to append bits argument");
     ret = esp_gmf_args_desc_append_array(&set_args, AMETHOD_ARG(DECODER, RECONFIG_BY_SND_INFO, INFO), sndinfo_args,
                                          sizeof(esp_gmf_info_sound_t), 0);
@@ -639,7 +677,7 @@ esp_gmf_err_t esp_gmf_audio_dec_reconfig(esp_gmf_element_handle_t handle, esp_au
     ESP_GMF_NULL_CHECK(TAG, config, return ESP_GMF_ERR_INVALID_ARG);
     esp_gmf_err_t ret = ESP_GMF_ERR_OK;
     esp_audio_simple_dec_cfg_t *new_config = NULL;
-    esp_gmf_oal_mutex_lock(((esp_gmf_audio_element_t *)handle)->lock);
+    esp_gmf_oal_mutex_lock(ESP_GMF_ELEMENT_GET(handle)->lock);
     ret = dupl_esp_audio_simple_cfg(config, &new_config);
     ESP_GMF_RET_ON_NOT_OK(TAG, ret, goto __aud_dec_recfg_exit, "Failed to duplicate audio decoder configuration");
     free_esp_audio_simple_cfg(OBJ_GET_CFG(handle));
@@ -647,7 +685,7 @@ esp_gmf_err_t esp_gmf_audio_dec_reconfig(esp_gmf_element_handle_t handle, esp_au
     esp_gmf_audio_dec_t *audio_dec = (esp_gmf_audio_dec_t *)handle;
     audio_dec->need_reopen = true;
 __aud_dec_recfg_exit:
-    esp_gmf_oal_mutex_unlock(((esp_gmf_audio_element_t *)handle)->lock);
+    esp_gmf_oal_mutex_unlock(ESP_GMF_ELEMENT_GET(handle)->lock);
     return ret;
 }
 
@@ -655,13 +693,13 @@ esp_gmf_err_t esp_gmf_audio_dec_reconfig_by_sound_info(esp_gmf_element_handle_t 
 {
     ESP_GMF_NULL_CHECK(TAG, handle, return ESP_GMF_ERR_INVALID_ARG);
     esp_gmf_err_t ret = ESP_GMF_ERR_OK;
-    esp_gmf_oal_mutex_lock(((esp_gmf_audio_element_t *)handle)->lock);
+    esp_gmf_oal_mutex_lock(ESP_GMF_ELEMENT_GET(handle)->lock);
     ret = audio_dec_reconfig_dec_by_sound_info(handle, info);
     ESP_GMF_RET_ON_NOT_OK(TAG, ret, goto __aud_dec_recfg_info_exit, "Failed to reconfig simple decoder by sound information");
     esp_gmf_audio_dec_t *audio_dec = (esp_gmf_audio_dec_t *)handle;
     audio_dec->need_reopen = true;
 __aud_dec_recfg_info_exit:
-    esp_gmf_oal_mutex_unlock(((esp_gmf_audio_element_t *)handle)->lock);
+    esp_gmf_oal_mutex_unlock(ESP_GMF_ELEMENT_GET(handle)->lock);
     return ret;
 }
 
@@ -671,7 +709,7 @@ static esp_gmf_job_err_t esp_gmf_audio_dec_reset(esp_gmf_element_handle_t handle
     esp_gmf_audio_dec_t *audio_dec = (esp_gmf_audio_dec_t *)handle;
     esp_gmf_port_t *in_port = ESP_GMF_ELEMENT_GET(handle)->in;
     esp_gmf_job_err_t ret = ESP_GMF_ERR_OK;
-    esp_gmf_oal_mutex_lock(((esp_gmf_audio_element_t *)handle)->lock);
+    esp_gmf_oal_mutex_lock(ESP_GMF_ELEMENT_GET(handle)->lock);
     if (audio_dec->dec_hd != NULL) {
         esp_audio_err_t dec_ret = esp_audio_simple_dec_reset(audio_dec->dec_hd);
         if (dec_ret != ESP_AUDIO_ERR_OK) {
@@ -691,7 +729,7 @@ static esp_gmf_job_err_t esp_gmf_audio_dec_reset(esp_gmf_element_handle_t handle
     memset(&audio_dec->out_data, 0, sizeof(esp_audio_simple_dec_out_t));
     audio_dec->pts = 0;
 __aud_dec_reset_exit:
-    esp_gmf_oal_mutex_unlock(((esp_gmf_audio_element_t *)handle)->lock);
+    esp_gmf_oal_mutex_unlock(ESP_GMF_ELEMENT_GET(handle)->lock);
     ESP_LOGD(TAG, "Audio decoder reset");
     return ret;
 }

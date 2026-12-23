@@ -110,8 +110,18 @@ static esp_gmf_job_err_t esp_gmf_interleave_process(esp_gmf_element_handle_t sel
     esp_gmf_port_handle_t out_port = ESP_GMF_ELEMENT_GET(self)->out;
     esp_gmf_interleave_cfg *interleave_info = (esp_gmf_interleave_cfg *)OBJ_GET_CFG(self);
     ESP_GMF_NULL_CHECK(TAG, interleave_info, return ESP_GMF_JOB_ERR_FAIL);
-    int index = interleave_info->src_num;
+    int index = interleave->src_num;
     int i = 0;
+    // The in_load and in_arr arrays hold one entry per source, so one in port is required per source
+    for (; in_port != NULL; in_port = in_port->next) {
+        i++;
+    }
+    if (i != interleave->src_num) {
+        ESP_LOGE(TAG, "In port count %d mismatch with source number %d", i, interleave->src_num);
+        return ESP_GMF_JOB_ERR_FAIL;
+    }
+    in_port = in;
+    i = 0;
     bool is_done = false;
     esp_gmf_err_io_t load_ret = ESP_GMF_IO_OK;
     memset(interleave->in_load, 0, sizeof(esp_gmf_payload_t *) * index);
@@ -191,9 +201,11 @@ static esp_gmf_err_t interleave_received_event_handler(esp_gmf_event_pkt_t *evt,
     esp_gmf_interleave_cfg *config = (esp_gmf_interleave_cfg *)OBJ_GET_CFG(self);
     ESP_GMF_NULL_CHECK(TAG, config, return ESP_GMF_ERR_FAIL);
     esp_gmf_interleave_t *interleave = (esp_gmf_interleave_t *)self;
+    esp_gmf_oal_mutex_lock(ESP_GMF_ELEMENT_GET(self)->lock);
     interleave->need_reopen = (config->sample_rate != info->sample_rates) || (config->bits_per_sample != info->bits);
     config->sample_rate = info->sample_rates;
     config->bits_per_sample = info->bits;
+    esp_gmf_oal_mutex_unlock(ESP_GMF_ELEMENT_GET(self)->lock);
     ESP_LOGD(TAG, "RECV element info, from: %s-%p, next: %p, self: %s-%p, type: %x, state: %s, rate: %d, ch: %d, bits: %d",
              OBJ_GET_TAG(el), el, esp_gmf_node_for_next((esp_gmf_node_t *)el), OBJ_GET_TAG(self), self, evt->type,
              esp_gmf_event_get_state_str(state), info->sample_rates, info->channels, info->bits);

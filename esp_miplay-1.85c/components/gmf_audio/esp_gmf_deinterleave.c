@@ -109,6 +109,16 @@ static esp_gmf_job_err_t esp_gmf_deinterleave_process(esp_gmf_element_handle_t s
     esp_gmf_port_handle_t in_port = ESP_GMF_ELEMENT_GET(self)->in;
     esp_gmf_port_handle_t out = ESP_GMF_ELEMENT_GET(self)->out;
     esp_gmf_port_handle_t out_port = out;
+    // The out_load and out_arr arrays hold one entry per channel, so one out port is required per channel
+    for (i = 0; out_port != NULL; out_port = out_port->next) {
+        i++;
+    }
+    if (i != deinterleave->channel) {
+        ESP_LOGE(TAG, "Out port count %d mismatch with channel %d", i, deinterleave->channel);
+        return ESP_GMF_JOB_ERR_FAIL;
+    }
+    out_port = out;
+    i = 0;
     deinterleave->in_load = NULL;
     memset(deinterleave->out_load, 0, sizeof(esp_gmf_payload_t *) * deinterleave->channel);
     int samples_num = ESP_GMF_ELEMENT_GET(deinterleave)->in_attr.data_size / (deinterleave->bytes_per_sample * deinterleave->channel);
@@ -198,10 +208,12 @@ static esp_gmf_err_t deinterleave_received_event_handler(esp_gmf_event_pkt_t *ev
     esp_gmf_deinterleave_cfg *config = (esp_gmf_deinterleave_cfg *)OBJ_GET_CFG(self);
     ESP_GMF_NULL_CHECK(TAG, config, return ESP_GMF_ERR_FAIL);
     esp_gmf_deinterleave_t *deinterleave = (esp_gmf_deinterleave_t *)self;
+    esp_gmf_oal_mutex_lock(ESP_GMF_ELEMENT_GET(self)->lock);
     deinterleave->need_reopen = (config->sample_rate != info->sample_rates) || (info->channels != config->channel) || (config->bits_per_sample != info->bits);
     config->sample_rate = info->sample_rates;
     config->channel = info->channels;
     config->bits_per_sample = info->bits;
+    esp_gmf_oal_mutex_unlock(ESP_GMF_ELEMENT_GET(self)->lock);
     ESP_LOGD(TAG, "RECV element info, from: %s-%p, next: %p, self: %s-%p, type: %x, state: %s, rate: %d, ch: %d, bits: %d",
              OBJ_GET_TAG(el), el, esp_gmf_node_for_next((esp_gmf_node_t *)el), OBJ_GET_TAG(self), self, evt->type,
              esp_gmf_event_get_state_str(state), info->sample_rates, info->channels, info->bits);

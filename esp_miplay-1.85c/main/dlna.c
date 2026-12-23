@@ -2322,8 +2322,9 @@ static void miplay_pipeline_init(void)
         return;
     }
 
-    /* 1. TS ring buffer：MiPlay 媒体任务 → io_miplay 的数据通道 */
-    s_ts_ringbuf = xRingbufferCreate(32 * 1024, RINGBUF_TYPE_BYTEBUF);
+    /* 1. TS ring buffer：MiPlay 媒体任务 → io_miplay 的数据通道。
+     *    64KB 给解码端偶发停顿更大吸收余量，配合 300ms 发送超时减少 ts_dropped。 */
+    s_ts_ringbuf = xRingbufferCreate(64 * 1024, RINGBUF_TYPE_BYTEBUF);
     if (!s_ts_ringbuf) {
         ESP_LOGE(TAG, "[MiPlay] TS ring buffer create failed");
         return;

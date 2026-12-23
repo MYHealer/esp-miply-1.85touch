@@ -3039,8 +3039,10 @@ static void miplay_rtsp_run(const char *host, int port, int client_sock, uint32_
 /* RTSP/media 独立任务统一走 PSRAM 栈，内部 SRAM 留给 Wi-Fi/lwIP/DMA。 */
 #define MEDIA_TASK_PRIORITY 8
 /* 音频层统一走 GMF：媒体任务只收包写 ringbuf，解码交给 main 层管线 */
-#define MEDIA_SOCKET_RCVBUF (32 * 1024)
-#define MEDIA_TS_RINGBUF_SEND_TIMEOUT_MS 100
+#define MEDIA_SOCKET_RCVBUF (64 * 1024)
+/* 解码端偶发短时停顿(>100ms)会导致 ringbuf 满即丢包→音频空洞卡顿；
+ * 放宽到 300ms 让短时抖动被缓冲吸收，而非直接丢弃 TS 包。 */
+#define MEDIA_TS_RINGBUF_SEND_TIMEOUT_MS 300
 static BaseType_t miplay_create_task(TaskFunction_t task, const char *name,
                                      uint32_t stack_bytes, void *arg,
                                      UBaseType_t priority, TaskHandle_t *handle,
@@ -3297,7 +3299,7 @@ static void media_receive_task(void *arg)
             bool wrote_ts = false;
             if (!was_paused_snapshot && s_ts_ringbuf) {
                 if (xRingbufferSend(s_ts_ringbuf, ts_data, ts_len,
-                                    pdMS_TO_TICKS(100)) == pdTRUE) {
+                                    pdMS_TO_TICKS(MEDIA_TS_RINGBUF_SEND_TIMEOUT_MS)) == pdTRUE) {
                     ts_total += ts_len;
                     wrote_ts = true;
                 } else {
