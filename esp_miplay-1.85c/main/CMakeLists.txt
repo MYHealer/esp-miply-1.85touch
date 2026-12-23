@@ -19,6 +19,7 @@ idf_component_register(SRCS "dlna.c"
                         esp_http_client
                         esp-tls
                         esp_mm
+                        esp_pm
                         esp_netif
                         esp_wifi
                         esp_http_server

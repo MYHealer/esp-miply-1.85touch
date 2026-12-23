@@ -5,6 +5,7 @@
  */
 
 #include "esp_log.h"
+#include "esp_pm.h"
 #include "nvs_flash.h"
 #include "board.h"
 #include "esp_timer.h"
@@ -3080,6 +3081,26 @@ void app_main(void)
         ret = nvs_flash_init();
     }
     ESP_ERROR_CHECK(ret);
+
+    /* ★ 自动 Light Sleep（DFS + Tickless Idle）：空闲时 CPU 降到 XTAL 40MHz，
+     *   无任务阻塞超过 idle_time 时自动进 Light Sleep（WiFi 保持连接，触摸/唤醒不受影响）。
+     *   本项目有 8MB PSRAM，与 flash 共用供电脚，故不启用 POWER_DOWN_FLASH。
+     *   系统含 20ms 触摸轮询 / 5ms 麦采集等周期任务，多数时间不会真正睡着，
+     *   但 DFS 降频仍带来稳定省电；light_sleep_enable 在出现真实空闲窗口时生效。 */
+    {
+        esp_pm_config_t pm_cfg = {
+            .max_freq_mhz = 240,
+            .min_freq_mhz = CONFIG_XTAL_FREQ,
+            .light_sleep_enable = true,
+        };
+        esp_err_t pm_ret = esp_pm_configure(&pm_cfg);
+        if (pm_ret == ESP_OK) {
+            ESP_LOGI(TAG, "Auto Light Sleep enabled (DFS 240<->%d MHz)", CONFIG_XTAL_FREQ);
+        } else {
+            ESP_LOGW(TAG, "esp_pm_configure failed: %s (DFS/LightSleep disabled)",
+                     esp_err_to_name(pm_ret));
+        }
+    }
 
     /* ★ 开机恢复扫码登录换到的全部凭据（发布版无编译期硬编码）。
      *   此前 xiaomi_login_load_aivs_token 零调用点 → 重启后 RAM 缓存为空，
