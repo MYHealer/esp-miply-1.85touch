@@ -59,7 +59,7 @@ static bool touch_poll(void)
     if (!s_touch_device) return false;
 
     esp_err_t ret = i2c_master_transmit_receive(s_touch_device, &reg, 1, point,
-                                                sizeof(point), 5);
+                                                sizeof(point), 10);
     if (ret != ESP_OK) {
         touch_set_released();
         if ((++s_read_failures % 100) == 1) {
@@ -132,10 +132,11 @@ static void touch_sample_task(void *arg)
     (void)arg;
     uint32_t loops = 0;
     while (true) {
-        /* INT 边沿只用来缩短延迟；无论有无中断都 20ms 轮询一次。
-         * CST816T 复位后 INT 线可能保持低电平（开机日志 INT=0），
-         * 纯边沿触发会错过第一条边沿导致触摸永远不响应。 */
-        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(20));
+        /* INT 边沿只用来缩短延迟；无论有无中断都 10ms 轮询一次
+         * （与 LVGL 10ms 刷新对齐）。20ms 轮询会整个漏掉 <20ms 的轻触，
+         * 表现为键盘某些键点不中。CST816T 复位后 INT 线可能保持低电平
+         * （开机日志 INT=0），纯边沿触发会错过第一条边沿，故保留周期轮询。 */
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10));
         touch_poll();
         /* 心跳：10 秒一条，确认任务活着（放在 poll 之后，不阻塞触摸读取） */
         if ((++loops % 500) == 0) {

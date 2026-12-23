@@ -23,7 +23,9 @@ static const char *TAG = "LVGL_DISP";
  * 1/20 屏小块渲染（demo 同款）：小块 flush 只要几 ms，撕裂不可见。 */
 #define DISP_BUF_ROWS  (TFT_H / 20)   /* 18 rows per LVGL draw buffer, like demo */
 #define DISP_PIXEL_BYTES 2      /* RGB565 */
-#define LVGL_TASK_STACK_BYTES (16U * 1024U)
+/* LVGL tick 任务用内部 RAM 栈（回调里写 NVS flash，PSRAM 栈会断言崩溃）。
+ * 16KB 对 lv_timer_handler 过宽，10KB 仍留充足余量并释放 6KB 内部 DRAM。 */
+#define LVGL_TASK_STACK_BYTES (10U * 1024U)
 static EXT_RAM_BSS_ATTR uint8_t s_buf1_data[TFT_W * DISP_BUF_ROWS * DISP_PIXEL_BYTES] __attribute__((aligned(32)));
 static EXT_RAM_BSS_ATTR uint8_t s_buf2_data[TFT_W * DISP_BUF_ROWS * DISP_PIXEL_BYTES] __attribute__((aligned(32)));
 static lv_display_t *s_disp;

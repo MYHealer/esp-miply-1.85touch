@@ -260,7 +260,7 @@ static volatile bool s_asr_final = false;       /* ASR is_final=true 收到（ws
 static EXT_RAM_BSS_ATTR char s_tts_url[MAX_TTS_URL_LEN];
 static bool s_url_received = false;
 static char s_asr_text[256];   /* 最近一次 ASR 识别文本（问句）*/
-static char s_cloud_toast[256]; /* 云端 Template.Toast 文本（非兜底时跳过三级策略）*/
+static EXT_RAM_BSS_ATTR char s_cloud_toast[256]; /* 云端 Template.Toast 文本（非兜底时跳过三级策略）*/
 static char s_dialog_id[64];   /* ★多轮对话上下文：Nlp.StartAnswer 的 dialog_id */
 static volatile bool s_expect_speech = false;  /* ★云端 ExpectSpeech：等追问，跳过唤醒词 */
 
@@ -285,7 +285,7 @@ static char s_fallback_dlg[64] = {0};
  * s_cloud_rival:   本轮 1931 已本地接管，之后同轮流式帧/Finish = 对手；
  * s_text_query_mode: 文本查询在等云端流（合法 give 窗口，不设 pending）。 */
 static volatile bool s_synth_pending = false;
-static char s_synth_text[300] = {0};
+static EXT_RAM_BSS_ATTR char s_synth_text[300] = {0};
 static char s_local_dlg[64] = {0};
 static volatile bool s_cloud_rival = false;
 static volatile bool s_text_query_mode = false;

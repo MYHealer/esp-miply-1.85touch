@@ -371,7 +371,7 @@ static lv_timer_t *s_xiaomi_login_timer;
 /* ★ 上一次已绘制的 QR URL：仅在 URL 变化时才 lv_qrcode_update。
  * 原实现每 300ms 无条件重画（即使 URL 未变），圆屏 QR 重绘很慢会卡 UI，
  * 也掩盖了「URL 刷新后二维码是否真的更新」这一真实状态。 */
-static char s_xiaomi_login_last_url[512];
+static EXT_RAM_BSS_ATTR char s_xiaomi_login_last_url[512];
 static lv_obj_t *s_standby_scr;
 static lv_obj_t *s_standby_time_label;
 static lv_obj_t *s_wlan_connected_label;
@@ -1709,7 +1709,9 @@ static void _wlan_password_event_cb(lv_event_t *event)
     _show_wlan();
 }
 
-#define WLAN_KB_BTN(width)  (LV_BUTTONMATRIX_CTRL_POPOVER | (lv_buttonmatrix_ctrl_t)(width))
+/* 密码键盘字母/数字键不需要长按弹窗：POPOVER 会引入额外长按判定，
+ * 导致快速轻触（尤其圆屏边缘的键）偶发丢失点击，故仅保留宽度属性。 */
+#define WLAN_KB_BTN(width)  ((lv_buttonmatrix_ctrl_t)(width))
 #define WLAN_KB_CTRL(width) (LV_KEYBOARD_CTRL_BUTTON_FLAGS | (lv_buttonmatrix_ctrl_t)(width))
 #define WLAN_KB_PHR(width)  (LV_BUTTONMATRIX_CTRL_HIDDEN | (lv_buttonmatrix_ctrl_t)(width))
 #define WLAN_KB_PHR_STR     "  "
