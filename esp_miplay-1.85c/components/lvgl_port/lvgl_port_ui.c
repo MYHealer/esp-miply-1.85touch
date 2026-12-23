@@ -296,6 +296,9 @@ static lv_obj_t *s_lyrics_bg_img = NULL; /* 歌词界面背景图 */
 /* 背景渐变（预抖动图片，消除 RGB565 色阶） */
 static lv_obj_t *s_bg_img = NULL;        /* 背景图片控件 */
 static lv_img_dsc_t *s_bg_dsc = NULL;    /* 背景图片描述符（PSRAM 像素数据） */
+/* 从封面提取的鲜明强调色（对标 HyperLyrics-Enhanced ColorExtractor / ZHITool LyricColors），
+ * 用于歌词逐字高亮、进度条，默认 C_ACCENT 蓝，封面就绪后动态覆盖。 */
+static lv_color_t s_accent_color = LV_COLOR_MAKE(0x00, 0xCC, 0xFF);
 static void _generate_dithered_bg(uint8_t r_top, uint8_t g_top, uint8_t b_top,
                                    uint8_t r_bot, uint8_t g_bot, uint8_t b_bot);
 
@@ -2598,7 +2601,7 @@ void lvgl_port_ui_create(void)
     lv_bar_set_range(s_bar_progress, 0, 1000);
     lv_bar_set_value(s_bar_progress, 0, LV_ANIM_OFF);
     lv_obj_set_style_bg_color(s_bar_progress, C_BTN_BG, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s_bar_progress, C_ACCENT, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(s_bar_progress, s_accent_color, LV_PART_INDICATOR);
     lv_obj_set_style_radius(s_bar_progress, LV_RADIUS_CIRCLE, LV_PART_MAIN);
     lv_obj_set_style_radius(s_bar_progress, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
 
@@ -2760,7 +2763,7 @@ void lvgl_port_ui_lyrics_create(void)
     lv_label_set_text(s_lyrics_curr, "");
     lv_obj_set_style_text_font(s_lyrics_curr, &s_cjk_font, 0);
     lv_obj_set_style_text_color(s_lyrics_curr, lv_color_hex(0xC6D6E5), 0);
-    lv_obj_set_style_text_color(s_lyrics_curr, C_ACCENT, LV_PART_SELECTED);
+    lv_obj_set_style_text_color(s_lyrics_curr, s_accent_color, LV_PART_SELECTED);
     lv_obj_set_style_bg_opa(s_lyrics_curr, LV_OPA_0, LV_PART_SELECTED);   /* 透明背景，杜绝原生反色块 */
     lv_obj_set_style_text_align(s_lyrics_curr, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(s_lyrics_curr, LV_LABEL_LONG_CLIP);
@@ -2783,7 +2786,7 @@ void lvgl_port_ui_lyrics_create(void)
     lv_bar_set_range(s_lyrics_bar_progress, 0, 1000);
     lv_bar_set_value(s_lyrics_bar_progress, 0, LV_ANIM_OFF);
     lv_obj_set_style_bg_color(s_lyrics_bar_progress, C_BTN_BG, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s_lyrics_bar_progress, C_ACCENT, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(s_lyrics_bar_progress, s_accent_color, LV_PART_INDICATOR);
     lv_obj_set_style_radius(s_lyrics_bar_progress, LV_RADIUS_CIRCLE, LV_PART_MAIN);
     lv_obj_set_style_radius(s_lyrics_bar_progress, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
 
@@ -3096,53 +3099,160 @@ static void _generate_dithered_bg(uint8_t r_top, uint8_t g_top, uint8_t b_top,
              r_top, g_top, b_top, r_bot, g_bot, b_bot);
 }
 
-/* ====== 从封面 RGB565 像素提取主色并更新背景 ====== */
+/* ====== 从封面提取鲜明主色（对标 HyperLyrics-Enhanced ColorExtractor / ZHITool LyricColors） ======
+ * 旧算法直接对 RGB 求平均，黑/白/高光会把色相冲淡成灰，视觉上「去色」。
+ * 新算法：RGB→CIE Lab，按色度 chroma² 加权（灰阶权重趋 0），高斯重心抑制离群，
+ * 再在 Lab 空间做轻量确定性 k-means，取权重最高且色相足够鲜明的簇作为强调色。
+ * 采样步进以控制嵌入式 CPU 开销（148x148 每 4 像素取 1 → 约 1369 点，k=6，8 次迭代）。 */
+#define COVER_COLOR_K        6
+#define COVER_COLOR_ITERS    8
+#define COVER_COLOR_SAMPLE   4
+
+static void _rgb565_to_lab(uint16_t p, float *L, float *a, float *b)
+{
+    float r = ((p >> 11) & 0x1F) * (255.0f / 31.0f) / 255.0f;
+    float g = ((p >> 5) & 0x3F) * (255.0f / 63.0f) / 255.0f;
+    float bl = (p & 0x1F) * (255.0f / 31.0f) / 255.0f;
+    /* sRGB 反伽马 */
+    r  = (r  > 0.04045f) ? powf((r  + 0.055f) / 1.055f, 2.4f) : r  / 12.92f;
+    g  = (g  > 0.04045f) ? powf((g  + 0.055f) / 1.055f, 2.4f) : g  / 12.92f;
+    bl = (bl > 0.04045f) ? powf((bl + 0.055f) / 1.055f, 2.4f) : bl / 12.92f;
+    /* sRGB → XYZ (D65) */
+    float x = (0.4124564f * r + 0.3575761f * g + 0.1804375f * bl) / 0.95047f;
+    float y = (0.2126729f * r + 0.7151522f * g + 0.0721750f * bl);
+    float z = (0.0193339f * r + 0.1191920f * g + 0.9503041f * bl) / 1.08883f;
+    /* XYZ → Lab (f 近似) */
+    float fx = (x > 0.008856f) ? cbrtf(x) : (7.787f * x + 16.0f / 116.0f);
+    float fy = (y > 0.008856f) ? cbrtf(y) : (7.787f * y + 16.0f / 116.0f);
+    float fz = (z > 0.008856f) ? cbrtf(z) : (7.787f * z + 16.0f / 116.0f);
+    *L = 116.0f * fy - 16.0f;
+    *a = 500.0f * (fx - fy);
+    *b = 200.0f * (fy - fz);
+}
+
+static int _lin2srgb(float c)
+{
+    if (c < 0.0f) c = 0.0f; else if (c > 1.0f) c = 1.0f;
+    float s = (c > 0.0031308f) ? (1.055f * powf(c, 1.0f / 2.4f) - 0.055f) : 12.92f * c;
+    int v = (int)(s * 255.0f + 0.5f);
+    return (v < 0) ? 0 : ((v > 255) ? 255 : v);
+}
+
+static void _lab_to_rgb(float L, float a, float b, int *r, int *g, int *bl)
+{
+    float fy = (L + 16.0f) / 116.0f;
+    float fx = a / 500.0f + fy;
+    float fz = fy - b / 200.0f;
+    float x = (fx * fx * fx > 0.008856f) ? fx * fx * fx : (fx - 16.0f / 116.0f) / 7.787f;
+    float y = (L > 8.0f) ? fy * fy * fy : L / 903.3f;
+    float z = (fz * fz * fz > 0.008856f) ? fz * fz * fz : (fz - 16.0f / 116.0f) / 7.787f;
+    x *= 0.95047f; z *= 1.08883f;
+    float rr =  3.2404542f * x - 1.5371385f * y - 0.4985314f * z;
+    float gg = -0.9692660f * x + 1.8760108f * y + 0.0415560f * z;
+    float bb =  0.0556434f * x - 0.2040259f * y + 1.0572252f * z;
+    *r = _lin2srgb(rr); *g = _lin2srgb(gg); *bl = _lin2srgb(bb);
+}
+
+/* 从封面 RGB565 像素提取主色并更新背景 + 歌词强调色 */
 static void _update_bg_from_cover(const uint16_t *pixels, int w, int h)
 {
     if (!pixels || w <= 0 || h <= 0) return;
 
-    /* Standard LVGL RGB565: R=bits 15..11, G=bits 10..5, B=bits 4..0. */
-    unsigned long r_sum = 0, g_sum = 0, b_sum = 0;
-    int count = w * h;
-
-    for (int i = 0; i < count; i++) {
-        uint16_t p = pixels[i];
-        int r5 = (p >> 11) & 0x1F;
-        int g6 = (p >> 5) & 0x3F;
-        int b5 = p & 0x1F;
-        r_sum += (r5 << 3) | (r5 >> 2);   /* 5→8 位扩展 */
-        g_sum += (g6 << 2) | (g6 >> 4);   /* 6→8 位扩展 */
-        b_sum += (b5 << 3) | (b5 >> 2);   /* 5→8 位扩展 */
+    /* 采样点存 PSRAM 栈大数组，避免内部 RAM 压力 */
+    const int max_pts = (w / COVER_COLOR_SAMPLE) * (h / COVER_COLOR_SAMPLE) + 8;
+    float *Ls = (float *)heap_caps_malloc(max_pts * sizeof(float), MALLOC_CAP_SPIRAM);
+    float *as = (float *)heap_caps_malloc(max_pts * sizeof(float), MALLOC_CAP_SPIRAM);
+    float *bs = (float *)heap_caps_malloc(max_pts * sizeof(float), MALLOC_CAP_SPIRAM);
+    float *ws = (float *)heap_caps_malloc(max_pts * sizeof(float), MALLOC_CAP_SPIRAM);
+    int *asg = (int *)heap_caps_malloc(max_pts * sizeof(int), MALLOC_CAP_SPIRAM);
+    if (!Ls || !as || !bs || !ws || !asg) {
+        heap_caps_free(Ls); heap_caps_free(as); heap_caps_free(bs);
+        heap_caps_free(ws); heap_caps_free(asg);
+        return;
     }
 
-    if (count == 0) return;
-
-    int avg_r = (int)(r_sum / count);
-    int avg_g = (int)(g_sum / count);
-    int avg_b = (int)(b_sum / count);
-
-    /* 顶部约 55% 封面亮度，底部约 12%，保留色相，形成能看见的纵向渐变 */
-    int r_top = avg_r * 140 / 256;
-    int g_top = avg_g * 140 / 256;
-    int b_top = avg_b * 140 / 256;
-    int r_bot = avg_r * 30 / 256;
-    int g_bot = avg_g * 30 / 256;
-    int b_bot = avg_b * 30 / 256;
-
-    if (r_top + g_top + b_top < 60) {
-        r_top += 18;
-        g_top += 22;
-        b_top += 32;
+    int n = 0;
+    float sumL = 0, suma = 0, sumb = 0, sumw = 0;
+    for (int y = 0; y < h; y += COVER_COLOR_SAMPLE) {
+        for (int x = 0; x < w; x += COVER_COLOR_SAMPLE) {
+            float L, a, b;
+            _rgb565_to_lab(pixels[y * w + x], &L, &a, &b);
+            float chroma = sqrtf(a * a + b * b);
+            /* 色度加权：灰度/黑白 chroma≈0 → 权重≈0，杜绝平均色被冲淡 */
+            float wt = (chroma > 5.0f) ? chroma * chroma : 0.1f;
+            Ls[n] = L; as[n] = a; bs[n] = b; ws[n] = wt; asg[n] = 0;
+            sumL += L * wt; suma += a * wt; sumb += b * wt; sumw += wt;
+            n++;
+        }
     }
-    if (r_top > 255) r_top = 255;
-    if (g_top > 255) g_top = 255;
-    if (b_top > 255) b_top = 255;
-    if (r_bot > r_top) r_bot = r_top;
-    if (g_bot > g_top) g_bot = g_top;
-    if (b_bot > b_top) b_bot = b_top;
+    if (n == 0 || sumw <= 0.0f) goto done;
 
-    _generate_dithered_bg((uint8_t)r_top, (uint8_t)g_top, (uint8_t)b_top,
-                          (uint8_t)r_bot, (uint8_t)g_bot, (uint8_t)b_bot);
+    /* 高斯重心约束：离色度加权重心越远，权重越低（抑制离群高光） */
+    float cL = sumL / sumw, ca = suma / sumw, cb = sumb / sumw;
+    const float sigma2 = 2.0f * 25.0f * 25.0f;
+    for (int i = 0; i < n; i++) {
+        float d2 = (Ls[i]-cL)*(Ls[i]-cL) + (as[i]-ca)*(as[i]-ca) + (bs[i]-cb)*(bs[i]-cb);
+        ws[i] *= (0.3f + 0.7f * expf(-d2 / sigma2));
+    }
+
+    /* 确定性播种（固定间隔采样，不依赖 rand） */
+    float kL[COVER_COLOR_K], ka[COVER_COLOR_K], kb[COVER_COLOR_K], kw[COVER_COLOR_K];
+    for (int k = 0; k < COVER_COLOR_K; k++) {
+        int idx = (k * 37 + 11) % n;
+        kL[k] = Ls[idx]; ka[k] = as[idx]; kb[k] = bs[idx];
+    }
+    for (int it = 0; it < COVER_COLOR_ITERS; it++) {
+        for (int i = 0; i < n; i++) {
+            int best = 0; float best_d = 1e30f;
+            for (int k = 0; k < COVER_COLOR_K; k++) {
+                float d = (Ls[i]-kL[k])*(Ls[i]-kL[k]) + (as[i]-ka[k])*(as[i]-ka[k]) + (bs[i]-kb[k])*(bs[i]-kb[k]);
+                if (d < best_d) { best_d = d; best = k; }
+            }
+            asg[i] = best;
+        }
+        float nL[COVER_COLOR_K] = {0}, na[COVER_COLOR_K] = {0}, nb[COVER_COLOR_K] = {0}, nw[COVER_COLOR_K] = {0};
+        for (int i = 0; i < n; i++) {
+            int k = asg[i]; float wt = ws[i];
+            nL[k] += Ls[i]*wt; na[k] += as[i]*wt; nb[k] += bs[i]*wt; nw[k] += wt;
+        }
+        for (int k = 0; k < COVER_COLOR_K; k++)
+            if (nw[k] > 0.0f) { kL[k]=nL[k]/nw[k]; ka[k]=na[k]/nw[k]; kb[k]=nb[k]/nw[k]; kw[k]=nw[k]; }
+    }
+    /* 选权重最高且色度足够鲜明的簇 */
+    int best_k = 0; float best_score = -1.0f;
+    for (int k = 0; k < COVER_COLOR_K; k++) {
+        float chroma = sqrtf(ka[k]*ka[k] + kb[k]*kb[k]);
+        float score = kw[k] * (chroma > 12.0f ? chroma : 0.0f);
+        if (score > best_score) { best_score = score; best_k = k; }
+    }
+    int vr, vg, vb;
+    _lab_to_rgb(kL[best_k], ka[best_k], kb[best_k], &vr, &vg, &vb);
+    /* 强调色：提亮 + 轻微向白混合，保证深色背景上歌词高亮清晰（对标 adaptForBackground L∈[70,85]） */
+    float vL = 72.0f, va = ka[best_k], vb_lab = kb[best_k];
+    _lab_to_rgb(vL, va * 0.95f, vb_lab * 0.95f, &vr, &vg, &vb);
+    s_accent_color = lv_color_hex(((uint32_t)vr << 16) | ((uint32_t)vg << 8) | (uint32_t)vb);
+
+    /* 背景渐变：从鲜明色相派生深顶/更深底，保留色相但压暗保证文字可读
+     * （对标 ZHITool: bg = vibrant.darken(0.45~0.78)，避免灰扑扑） */
+    int tr, tg, tb, br, bg_, bb_;
+    _lab_to_rgb(42.0f, ka[best_k] * 0.85f, kb[best_k] * 0.85f, &tr, &tg, &tb);
+    _lab_to_rgb(14.0f, ka[best_k] * 0.70f, kb[best_k] * 0.70f, &br, &bg_, &bb_);
+    if (tr + tg + tb < 60) { tr += 12; tg += 16; tb += 24; }
+    ESP_LOGI(TAG, "[COLOR] cover accent=(%d,%d,%d) bg=(%d,%d,%d)->(%d,%d,%d) score=%.0f",
+             vr, vg, vb, tr, tg, tb, br, bg_, bb_, best_score);
+    /* 强调色联动歌词逐字高亮与进度条（控件可能已创建，需实时刷新） */
+    if (s_lyrics_curr)
+        lv_obj_set_style_text_color(s_lyrics_curr, s_accent_color, LV_PART_SELECTED);
+    if (s_bar_progress)
+        lv_obj_set_style_bg_color(s_bar_progress, s_accent_color, LV_PART_INDICATOR);
+    if (s_lyrics_bar_progress)
+        lv_obj_set_style_bg_color(s_lyrics_bar_progress, s_accent_color, LV_PART_INDICATOR);
+    _generate_dithered_bg((uint8_t)tr, (uint8_t)tg, (uint8_t)tb,
+                          (uint8_t)br, (uint8_t)bg_, (uint8_t)bb_);
+
+done:
+    heap_caps_free(Ls); heap_caps_free(as); heap_caps_free(bs);
+    heap_caps_free(ws); heap_caps_free(asg);
 }
 
 static void _opa_anim_cb(void *obj, int32_t v)
