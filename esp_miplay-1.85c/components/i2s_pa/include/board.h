@@ -37,14 +37,14 @@ esp_codec_dev_handle_t audio_out_init(void);
 /**
  * @brief 更新输出采样率（动态跟随源采样率时调用）
  *
- * 内部调用 esp_codec_dev_open() 重新配置 I2S 格式参数。
+ * 串行重配 I2S 时钟和时隙，失败时返回驱动错误。
  *
  * @param dev    codec_dev handle
  * @param rate   新采样率 (Hz)
  * @param ch     通道数 (1 or 2)
  * @param bits   位深 (16/24/32)
  */
-void audio_out_set_clk(esp_codec_dev_handle_t dev, int rate, int ch, int bits);
+esp_err_t audio_out_set_clk(esp_codec_dev_handle_t dev, int rate, int ch, int bits);
 
 /** Pause/resume direct I2S output and the H1 power amplifier. */
 esp_err_t audio_out_pause(void);
@@ -53,6 +53,9 @@ esp_err_t audio_out_resume(void);
 /** Write PCM through the serialized direct-I2S output path. */
 esp_err_t audio_out_write(const void *data, size_t size,
                           size_t *bytes_written, uint32_t timeout_ms);
+/** Write PCM that already went through the music pipeline's ALC. */
+esp_err_t audio_out_write_alc(const void *data, size_t size,
+                             size_t *bytes_written, uint32_t timeout_ms);
 bool audio_out_is_paused(void);
 
 /** 当前 I2S 输出采样率 (Hz)；未初始化返回 0。提示音需按此率合成。 */

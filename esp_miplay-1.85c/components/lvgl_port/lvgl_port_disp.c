@@ -78,37 +78,50 @@ esp_err_t lvgl_port_init(int task_priority)
 
     /* 注册显示驱动 */
     s_disp = lv_display_create(TFT_W, TFT_H);
-    if (!s_disp) return ESP_ERR_NO_MEM;
+    if (!s_disp) goto fail;
     lv_display_set_color_format(s_disp, LV_COLOR_FORMAT_RGB565);
     lv_display_set_flush_cb(s_disp, disp_flush);
     lv_display_set_buffers(s_disp, s_buf1_data, s_buf2_data, sizeof(s_buf1_data),
                            LV_DISPLAY_RENDER_MODE_PARTIAL);
-
-    /* CST816S pointer input shares the board I2C bus with the expander/codec. */
-    esp_err_t touch_ret = lvgl_port_touch_init(s_disp);
-    if (touch_ret != ESP_OK) {
-        ESP_LOGW(TAG, "Touch input unavailable: %s", esp_err_to_name(touch_ret));
-    }
-
-    /* 创建 UI */
-    lvgl_port_ui_create();
 
     /* 内部 SRAM 栈（PSRAM 栈 + flash 操作 = 断言崩溃）*/
     size_t iram_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     size_t iram_largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
     ESP_LOGI(TAG, "before tick task: internal_free=%u largest=%u",
              (unsigned)iram_free, (unsigned)iram_largest);
+    lvgl_port_lock();
     BaseType_t ret = xTaskCreatePinnedToCore(
         lvgl_tick_task, "lvgl_tick", LVGL_TASK_STACK_BYTES, NULL,
         task_priority, NULL, 0);
-    if (ret != pdPASS) ESP_LOGE(TAG, "lvgl_tick_task create FAILED (heap=%d int_free=%u int_largest=%u)",
-                                 esp_get_free_heap_size(), (unsigned)iram_free, (unsigned)iram_largest);
-    else ESP_LOGI(TAG, "lvgl_tick_task created OK (stack=%uB)", (unsigned)LVGL_TASK_STACK_BYTES);
+    if (ret != pdPASS) {
+        lvgl_port_unlock();
+        ESP_LOGE(TAG, "lvgl_tick_task create FAILED (heap=%d int_free=%u int_largest=%u)",
+                 esp_get_free_heap_size(), (unsigned)iram_free, (unsigned)iram_largest);
+        goto fail;
+    }
+
+    /* The refresh task waits for the lock until display setup is complete. */
+    esp_err_t touch_ret = lvgl_port_touch_init(s_disp);
+    if (touch_ret != ESP_OK) {
+        ESP_LOGW(TAG, "Touch input unavailable: %s", esp_err_to_name(touch_ret));
+    }
+    lvgl_port_ui_create();
+    lvgl_port_unlock();
 
     ESP_LOGI(TAG, "LVGL ready (%dx%d, %dKB PSRAM canvas, EDMA direct flush)",
              TFT_W, TFT_H,
              (int)(2 * sizeof(s_buf1_data) / 1024));
     return ESP_OK;
+
+fail:
+    if (s_disp) {
+        lv_display_delete(s_disp);
+        s_disp = NULL;
+    }
+    lv_deinit();
+    vSemaphoreDelete(s_lvgl_mux);
+    s_lvgl_mux = NULL;
+    return ESP_ERR_NO_MEM;
 }
 
 /* ── 互斥锁 ── */

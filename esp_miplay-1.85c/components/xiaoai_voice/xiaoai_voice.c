@@ -57,6 +57,7 @@ esp_err_t xiaoai_voice_init(bool use_wake)
         ret = xiaoai_wake_init();
         if (ret != ESP_OK) {
             ESP_LOGE(TAG, "wake init fail %s", esp_err_to_name(ret));
+            xiaoai_mic_deinit();
             return ret;
         }
         xiaoai_wake_set_active(true);

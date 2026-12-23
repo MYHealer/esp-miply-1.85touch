@@ -29,6 +29,7 @@ static volatile int s_sw_vol_percent = 100;  /* 软件音量 0-100 */
 static int s_current_rate;
 static int s_current_ch;
 static int s_current_bits;
+static bool s_format_valid;
 
 i2s_chan_handle_t audio_out_get_tx_handle(void)
 {
@@ -109,7 +110,8 @@ esp_codec_dev_handle_t audio_out_init(void)
         goto error;
     }
 
-    i2s_channel_enable(s_tx_handle);
+    ret = i2s_channel_enable(s_tx_handle);
+    if (ret != ESP_OK && ret != ESP_ERR_INVALID_STATE) goto error;
 
     s_initialized = true;
     s_output_enabled = true;
@@ -117,6 +119,7 @@ esp_codec_dev_handle_t audio_out_init(void)
     s_current_rate = sample_info.sample_rate;
     s_current_ch = sample_info.channel;
     s_current_bits = sample_info.bits_per_sample;
+    s_format_valid = true;
     ESP_LOGI(TAG, "PCM5101A ready: BCK=%d LRCK=%d DOUT=%d (no MCLK)",
              GPIO_I2S_SCLK, GPIO_I2S_LRCK, GPIO_I2S_DOUT);
     return s_codec_dev;
@@ -136,6 +139,7 @@ error:
     s_current_rate = 0;
     s_current_ch = 0;
     s_current_bits = 0;
+    s_format_valid = false;
     return NULL;
 }
 
@@ -196,21 +200,22 @@ int audio_out_get_ch(void)
     return ch;
 }
 
-esp_err_t audio_out_write(const void *data, size_t size,
-                          size_t *bytes_written, uint32_t timeout_ms)
+static esp_err_t audio_out_write_pcm(const void *data, size_t size,
+                                     size_t *bytes_written, uint32_t timeout_ms,
+                                     bool apply_volume)
 {
     if (bytes_written) *bytes_written = 0;
     if (!s_initialized || !s_tx_handle || !data || size == 0) {
         return ESP_ERR_INVALID_ARG;
     }
     if (s_audio_mux) xSemaphoreTake(s_audio_mux, portMAX_DELAY);
-    if (!s_output_enabled || s_output_paused) {
+    if (!s_output_enabled || s_output_paused || !s_format_valid) {
         if (s_audio_mux) xSemaphoreGive(s_audio_mux);
         return ESP_ERR_INVALID_STATE;
     }
 
     /* 软件音量缩放：PCM5102A 无硬件音量，只能缩放样本值 */
-    if (s_sw_vol_percent < 100 && (size & 1) == 0) {
+    if (apply_volume && s_sw_vol_percent < 100 && (size & 1) == 0) {
         if (!s_vol_tmp) {
             s_vol_tmp = heap_caps_malloc(4096 * sizeof(int16_t), MALLOC_CAP_SPIRAM);
             if (!s_vol_tmp) {
@@ -230,8 +235,7 @@ esp_err_t audio_out_write(const void *data, size_t size,
                 s_vol_tmp[i] = (int16_t)((int32_t)src[off + i] * s_sw_vol_percent / 100);
             }
             size_t w = 0;
-            ret = i2s_channel_write(s_tx_handle, s_vol_tmp, n * 2, &w,
-                                    pdMS_TO_TICKS(timeout_ms));
+            ret = i2s_channel_write(s_tx_handle, s_vol_tmp, n * 2, &w, timeout_ms);
             total_written += w;
             if (ret != ESP_OK) break;
         }
@@ -240,10 +244,21 @@ esp_err_t audio_out_write(const void *data, size_t size,
         return ret;
     }
 
-    esp_err_t ret = i2s_channel_write(s_tx_handle, data, size, bytes_written,
-                                      pdMS_TO_TICKS(timeout_ms));
+    esp_err_t ret = i2s_channel_write(s_tx_handle, data, size, bytes_written, timeout_ms);
     if (s_audio_mux) xSemaphoreGive(s_audio_mux);
     return ret;
+}
+
+esp_err_t audio_out_write(const void *data, size_t size,
+                          size_t *bytes_written, uint32_t timeout_ms)
+{
+    return audio_out_write_pcm(data, size, bytes_written, timeout_ms, true);
+}
+
+esp_err_t audio_out_write_alc(const void *data, size_t size,
+                             size_t *bytes_written, uint32_t timeout_ms)
+{
+    return audio_out_write_pcm(data, size, bytes_written, timeout_ms, false);
 }
 
 bool audio_out_is_paused(void)
@@ -266,43 +281,14 @@ int audio_out_get_sw_volume(void)
     return s_sw_vol_percent;
 }
 
-void audio_out_set_clk(esp_codec_dev_handle_t dev, int rate, int ch, int bits)
+static esp_err_t configure_i2s_format(int rate, int ch, int bits)
 {
-    (void)dev;
-    if (!s_initialized || !s_tx_handle) {
-        ESP_LOGW(TAG, "I2S not ready, skip clock reconfiguration");
-        return;
-    }
-    int target_ch = ch < 2 ? 1 : 2;
-
-    if (s_audio_mux) xSemaphoreTake(s_audio_mux, portMAX_DELAY);
-    if (rate == s_current_rate && target_ch == s_current_ch &&
-        bits == s_current_bits) {
-        if (s_audio_mux) xSemaphoreGive(s_audio_mux);
-        return;
-    }
-
-    /* 禁用通道 → 重配时钟/时隙 → 重新启用（原子操作）
-     * 直接操作 I2S 驱动 API，不走 esp_codec_dev（PCM5101A 无控制接口，
-     * codec_if=NULL 时 close/open 不会触发 I2S 硬件重配） */
-    bool restore_output = s_output_enabled && !s_output_paused;
-    if (s_output_enabled) {
-        esp_err_t disable_ret = i2s_channel_disable(s_tx_handle);
-        if (disable_ret != ESP_OK && disable_ret != ESP_ERR_INVALID_STATE) {
-            ESP_LOGW(TAG, "Disable I2S before reconfiguration failed: %s",
-                     esp_err_to_name(disable_ret));
-        }
-        s_output_enabled = false;
-    }
-
     i2s_std_clk_config_t clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(rate);
     if (bits == 24) {
         clk_cfg.mclk_multiple = I2S_MCLK_MULTIPLE_384;
     }
     esp_err_t ret = i2s_channel_reconfig_std_clock(s_tx_handle, &clk_cfg);
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "reconfig_std_clock(%d) failed: %s", rate, esp_err_to_name(ret));
-    }
+    if (ret != ESP_OK) return ret;
 
     i2s_data_bit_width_t bit_w;
     switch (bits) {
@@ -310,27 +296,50 @@ void audio_out_set_clk(esp_codec_dev_handle_t dev, int rate, int ch, int bits)
         case 32: bit_w = I2S_DATA_BIT_WIDTH_32BIT; break;
         default: bit_w = I2S_DATA_BIT_WIDTH_16BIT; break;
     }
-    i2s_slot_mode_t slot_mode = (target_ch <= 1) ? I2S_SLOT_MODE_MONO : I2S_SLOT_MODE_STEREO;
+    i2s_slot_mode_t slot_mode = ch == 1 ? I2S_SLOT_MODE_MONO : I2S_SLOT_MODE_STEREO;
     i2s_std_slot_config_t slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(bit_w, slot_mode);
-    ret = i2s_channel_reconfig_std_slot(s_tx_handle, &slot_cfg);
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "reconfig_std_slot failed: %s", esp_err_to_name(ret));
-    }
+    return i2s_channel_reconfig_std_slot(s_tx_handle, &slot_cfg);
+}
 
-    s_current_rate = rate;
-    s_current_ch = target_ch;
-    s_current_bits = bits;
+esp_err_t audio_out_set_clk(esp_codec_dev_handle_t dev, int rate, int ch, int bits)
+{
+    (void)dev;
+    if (!s_initialized || !s_tx_handle) return ESP_ERR_INVALID_STATE;
+    if (rate <= 0 || (ch != 1 && ch != 2) ||
+        (bits != 16 && bits != 24 && bits != 32)) return ESP_ERR_INVALID_ARG;
 
-    if (restore_output && !s_output_paused) {
-        esp_err_t enable_ret = i2s_channel_enable(s_tx_handle);
-        if (enable_ret == ESP_OK || enable_ret == ESP_ERR_INVALID_STATE) {
-            s_output_enabled = true;
-            s_output_paused = false;
+    xSemaphoreTake(s_audio_mux, portMAX_DELAY);
+    esp_err_t ret = ESP_OK;
+    if (!s_format_valid || rate != s_current_rate || ch != s_current_ch ||
+        bits != s_current_bits) {
+        if (s_output_enabled) {
+            ret = i2s_channel_disable(s_tx_handle);
+            if (ret != ESP_OK) goto done;
+            s_output_enabled = false;
+        }
+        ret = configure_i2s_format(rate, ch, bits);
+        if (ret == ESP_OK) {
+            s_current_rate = rate;
+            s_current_ch = ch;
+            s_current_bits = bits;
+            s_format_valid = true;
         } else {
-            ESP_LOGW(TAG, "Restore I2S after reconfiguration failed: %s",
-                     esp_err_to_name(enable_ret));
+            /* A failed slot update may already have changed the clock. */
+            s_format_valid = configure_i2s_format(s_current_rate, s_current_ch,
+                                                  s_current_bits) == ESP_OK;
         }
     }
-    ESP_LOGI(TAG, "I2S reconfig: %d Hz, %d bit, %d ch", rate, bits, ch);
-    if (s_audio_mux) xSemaphoreGive(s_audio_mux);
+    if (s_format_valid && !s_output_paused && !s_output_enabled) {
+        esp_err_t enable_ret = i2s_channel_enable(s_tx_handle);
+        s_output_enabled = enable_ret == ESP_OK;
+        if (ret == ESP_OK) ret = enable_ret;
+    }
+
+done:
+    xSemaphoreGive(s_audio_mux);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "I2S reconfiguration failed (%d Hz, %d bit, %d ch): %s",
+                 rate, bits, ch, esp_err_to_name(ret));
+    }
+    return ret;
 }

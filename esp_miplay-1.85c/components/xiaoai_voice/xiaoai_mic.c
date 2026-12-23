@@ -23,6 +23,7 @@
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "chime.h"
 #include <stdio.h>
 #include <math.h>
@@ -49,6 +50,7 @@ static int16_t *s_buf = NULL;                 /* PSRAM PCM16 */
 static volatile size_t s_len = 0;             /* 已写字节数 */
 static volatile bool s_capturing = false;
 static volatile bool s_running = false;
+static SemaphoreHandle_t s_capture_done;
 
 /* WakeNet 帧累积器：I2S 可能返回不足 512 样本，攒够再喂 */
 static int16_t s_wake_accum[512];
@@ -57,15 +59,9 @@ static size_t  s_wake_fill = 0;
 /* ---- 采集任务 ---- */
 static void mic_capture_task(void *arg)
 {
-    (void)arg;
+    int32_t *tmp = arg;
     size_t frame_bytes = MIC_CHANNELS * (MIC_BITS / 8);   /* 4 B/frame (32bit) */
     size_t chunk = 512 * frame_bytes;                     /* 512 帧/次 */
-    int32_t *tmp = heap_caps_malloc(chunk, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (!tmp) {
-        ESP_LOGE(TAG, "tmp alloc fail");
-        vTaskDelete(NULL);
-        return;
-    }
     size_t read = 0;
     while (s_running) {
         esp_err_t err = i2s_channel_read(s_rx, tmp, chunk, &read, pdMS_TO_TICKS(200));
@@ -113,8 +109,9 @@ static void mic_capture_task(void *arg)
                      (unsigned)s_len, (double)s_len / 3200.0, (int)tmp[0] >> 12);
         }
     }
-    free(tmp);
-    vTaskDelete(NULL);
+    heap_caps_free(tmp);
+    xSemaphoreGive(s_capture_done);
+    vTaskDeleteWithCaps(xTaskGetCurrentTaskHandle());
 }
 
 /* ---- 对外实现 ---- */
@@ -128,13 +125,17 @@ esp_err_t xiaoai_mic_init(void)
         ESP_LOGE(TAG, "PSRAM rec buffer %u fail", (unsigned)MIC_BUF_BYTES);
         return ESP_ERR_NO_MEM;
     }
+    int32_t *tmp = heap_caps_malloc(512 * sizeof(*tmp), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    s_capture_done = xSemaphoreCreateBinary();
+    esp_err_t ret = ESP_ERR_NO_MEM;
+    if (!tmp || !s_capture_done) goto fail;
 
     i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(MIC_I2S_NUM, I2S_ROLE_MASTER);
     chan_cfg.auto_clear = true;
-    esp_err_t ret = i2s_new_channel(&chan_cfg, NULL, &s_rx);
+    ret = i2s_new_channel(&chan_cfg, NULL, &s_rx);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "i2s_new_channel(rx) fail %s", esp_err_to_name(ret));
-        return ret;
+        goto fail;
     }
 
     i2s_std_config_t std_cfg = {
@@ -153,18 +154,38 @@ esp_err_t xiaoai_mic_init(void)
     ret = i2s_channel_init_std_mode(s_rx, &std_cfg);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "i2s init std fail %s", esp_err_to_name(ret));
-        return ret;
+        goto fail;
     }
     ret = i2s_channel_enable(s_rx);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "i2s enable fail %s", esp_err_to_name(ret));
-        return ret;
+        goto fail;
     }
 
     s_running = true;
-    xTaskCreatePinnedToCoreWithCaps(mic_capture_task, "xiaoai_mic", 6 * 1024, NULL, 5, NULL, 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (xTaskCreatePinnedToCoreWithCaps(mic_capture_task, "xiaoai_mic", 6 * 1024, tmp,
+                                       5, NULL, 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        s_running = false;
+        i2s_channel_disable(s_rx);
+        ret = ESP_ERR_NO_MEM;
+        goto fail;
+    }
     ESP_LOGI(TAG, "mic init OK (I2S%d std 16k/32bit RX, PDM HP GPIO2/15/39)", (int)MIC_I2S_NUM);
     return ESP_OK;
+
+fail:
+    if (s_rx) {
+        i2s_del_channel(s_rx);
+        s_rx = NULL;
+    }
+    if (s_capture_done) {
+        vSemaphoreDelete(s_capture_done);
+        s_capture_done = NULL;
+    }
+    heap_caps_free(tmp);
+    heap_caps_free(s_buf);
+    s_buf = NULL;
+    return ret;
 }
 
 void xiaoai_mic_start(void)
@@ -196,7 +217,12 @@ const int16_t *xiaoai_mic_data(void)
 
 void xiaoai_mic_deinit(void)
 {
+    if (!s_running) return;
+    s_capturing = false;
     s_running = false;
+    xSemaphoreTake(s_capture_done, portMAX_DELAY);
+    vSemaphoreDelete(s_capture_done);
+    s_capture_done = NULL;
     if (s_rx) {
         i2s_channel_disable(s_rx);
         i2s_del_channel(s_rx);
@@ -206,6 +232,8 @@ void xiaoai_mic_deinit(void)
         heap_caps_free(s_buf);
         s_buf = NULL;
     }
+    s_len = 0;
+    s_wake_fill = 0;
 }
 
 esp_err_t xiaoai_mic_selftest(uint32_t ms)

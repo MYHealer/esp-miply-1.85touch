@@ -853,17 +853,35 @@ static void soap_ok_stub(httpd_req_t *req, const char *service, const char *acti
     send_ok(req, body);
 }
 
+static esp_err_t receive_bounded_soap(httpd_req_t *req, char *body, size_t capacity)
+{
+    if (req->content_len >= capacity) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "SOAP body too large");
+        return ESP_FAIL;
+    }
+    size_t received = 0;
+    while (received < req->content_len) {
+        int len = httpd_req_recv(req, body + received, req->content_len - received);
+        if (len <= 0) {
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Incomplete SOAP body");
+            return ESP_FAIL;
+        }
+        received += (size_t)len;
+    }
+    body[received] = '\0';
+    return ESP_OK;
+}
+
 /* ── SOAP: RenderingControl ── */
 static esp_err_t rc_control_handler(httpd_req_t *req)
 {
     char body[2048];
-    int len = httpd_req_recv(req, body, sizeof(body) - 1);
-    if (len > 0) {
-        body[len] = '\0';
+    if (receive_bounded_soap(req, body, sizeof(body)) != ESP_OK) return ESP_FAIL;
+    {
 
         char action_buf[128] = {0};
         const char *action = get_soap_action(req, action_buf, sizeof(action_buf));
-        if (!action) return ESP_OK;
+        if (!action) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing SOAPAction");
 
         if (strcmp(action, "GetVolume") == 0) {
             int vol = s_cfg->get_volume ? s_cfg->get_volume() : s_volume_cache;
@@ -873,10 +891,10 @@ static esp_err_t rc_control_handler(httpd_req_t *req)
 
         } else if (strcmp(action, "SetVolume") == 0) {
             char buf[16];
-            if (xml_get(body, "DesiredVolume", buf, sizeof(buf)) >= 0) {
-                s_volume_cache = atoi(buf);
-                if (s_cfg->on_set_volume) s_cfg->on_set_volume(s_volume_cache);
-            }
+            if (xml_get(body, "DesiredVolume", buf, sizeof(buf)) <= 0)
+                return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing DesiredVolume");
+            s_volume_cache = atoi(buf);
+            if (s_cfg->on_set_volume) s_cfg->on_set_volume(s_volume_cache);
             soap_response(req, "RenderingControl", "SetVolume", NULL);
 
         } else if (strcmp(action, "GetMute") == 0) {
@@ -887,10 +905,10 @@ static esp_err_t rc_control_handler(httpd_req_t *req)
 
         } else if (strcmp(action, "SetMute") == 0) {
             char buf[16];
-            if (xml_get(body, "DesiredMute", buf, sizeof(buf)) >= 0) {
-                s_mute_cache = atoi(buf);
-                if (s_cfg->on_set_mute) s_cfg->on_set_mute(s_mute_cache);
-            }
+            if (xml_get(body, "DesiredMute", buf, sizeof(buf)) <= 0)
+                return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing DesiredMute");
+            s_mute_cache = atoi(buf);
+            if (s_cfg->on_set_mute) s_cfg->on_set_mute(s_mute_cache);
             soap_response(req, "RenderingControl", "SetMute", NULL);
 
         } else if (strcmp(action, "ListPresets") == 0) {
@@ -912,12 +930,11 @@ static esp_err_t rc_control_handler(httpd_req_t *req)
 static esp_err_t cm_control_handler(httpd_req_t *req)
 {
     char body[2048];
-    int len = httpd_req_recv(req, body, sizeof(body) - 1);
-    if (len > 0) {
-        body[len] = '\0';
+    if (receive_bounded_soap(req, body, sizeof(body)) != ESP_OK) return ESP_FAIL;
+    {
         char action_buf[128] = {0};
         const char *action = get_soap_action(req, action_buf, sizeof(action_buf));
-        if (!action) return ESP_OK;
+        if (!action) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing SOAPAction");
 
         if (strcmp(action, "GetProtocolInfo") == 0) {
             soap_response(req, "ConnectionManager", "GetProtocolInfo",

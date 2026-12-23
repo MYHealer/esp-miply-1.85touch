@@ -1,0 +1,49 @@
+name: ESP32-S3 test firmware
+
+on:
+  push:
+    branches: [test/firmware-reliability]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build ESP32-S3 firmware
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.4
+          target: esp32s3
+          path: esp_miplay-1.85c
+      - name: Check firmware outputs
+        working-directory: esp_miplay-1.85c/build
+        run: |
+          test -s dlna.bin
+          test -s bootloader/bootloader.bin
+          test -s partition_table/partition-table.bin
+          test -s flash_args
+          test -s flasher_args.json
+          test -s srmodels/srmodels.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esp32s3-test-firmware
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            esp_miplay-1.85c/build/dlna.bin
+            esp_miplay-1.85c/build/bootloader/bootloader.bin
+            esp_miplay-1.85c/build/partition_table/partition-table.bin
+            esp_miplay-1.85c/build/srmodels/srmodels.bin
+            esp_miplay-1.85c/build/flash_args
+            esp_miplay-1.85c/build/flasher_args.json

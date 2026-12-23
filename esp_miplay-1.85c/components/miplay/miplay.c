@@ -119,7 +119,7 @@ static miplay_media_start_cb_t s_media_start_cb = NULL;
 static volatile bool s_connected = false;
 /* 控制通道与媒体任务并发运行；暂停时媒体任务继续排空网络包，
  * 但丢弃解码结果，避免恢复播放旧的音频缓存。 */
-static volatile bool s_media_paused = false;
+static _Atomic bool s_media_paused = false;
 static SemaphoreHandle_t s_send_mux = NULL;
 
 /* ── GMF ring buffer（media_receive_task → io_miplay → aud_dec）──
@@ -1823,7 +1823,7 @@ static void miplay_emit_media_event(miplay_media_event_t *event)
     if (s_media_cb) s_media_cb(event);
 }
 
-static void miplay_emit_state_event(int wire_state, int player_state)
+static void miplay_emit_state_event(int wire_state, int player_state, uint32_t extra_flags)
 {
     miplay_media_event_t *event = miplay_media_event_alloc();
     if (!event) return;
@@ -1832,9 +1832,14 @@ static void miplay_emit_state_event(int wire_state, int player_state)
     event->player_state = player_state;
     event->changed = MIPLAY_MEDIA_CHANGED_STATUS |
                      MIPLAY_MEDIA_CHANGED_DEVICE_STATE |
-                     MIPLAY_MEDIA_CHANGED_PLAYER_STATE;
+                     MIPLAY_MEDIA_CHANGED_PLAYER_STATE | extra_flags;
     miplay_emit_media_event(event);
     heap_caps_free(event);
+}
+
+bool miplay_is_audio_paused(void)
+{
+    return s_media_paused;
 }
 
 static void miplay_set_audio_paused(bool paused, const char *reason)
@@ -3289,16 +3294,19 @@ static void media_receive_task(void *arg)
          * 暂停期间继续排空 RTP 但不写 ringbuf，保持 TCP 窗口流动，
          * 恢复后不会播放旧缓存。ringbuf 满时丢弃（网络快于解码）。 */
         if (ts_len > 0) {
+            bool wrote_ts = false;
             if (!was_paused_snapshot && s_ts_ringbuf) {
                 if (xRingbufferSend(s_ts_ringbuf, ts_data, ts_len,
                                     pdMS_TO_TICKS(100)) == pdTRUE) {
                     ts_total += ts_len;
+                    wrote_ts = true;
                 } else {
                     ts_dropped += ts_len;
                 }
             }
-            if (!playing_reported && !was_paused_snapshot) {
-                miplay_emit_state_event(2, MIPLAY_PLAYER_STATE_PLAYING);
+            if (wrote_ts && !playing_reported && !miplay_is_audio_paused()) {
+                miplay_emit_state_event(2, MIPLAY_PLAYER_STATE_PLAYING,
+                                        MIPLAY_MEDIA_CHANGED_FIRST_PACKET);
                 playing_reported = true;
                 ESP_LOGI(TAG, "[MEDIA] first TS pkt -> player state PLAYING");
             }
@@ -3324,7 +3332,7 @@ m_cleanup:
         ESP_LOGI(TAG, "[MEDIA] Stale session cleanup, skip stop callback");
     }
     if (playing_reported && s_media_generation == generation) {
-        miplay_emit_state_event(0, MIPLAY_PLAYER_STATE_STOPPED);
+        miplay_emit_state_event(0, MIPLAY_PLAYER_STATE_STOPPED, 0);
         ESP_LOGI(TAG, "[MEDIA] stream ended -> player state STOPPED");
     }
     free(rtp_buf);

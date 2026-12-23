@@ -109,9 +109,6 @@ static int           s_vol               = 35;
 static int           s_last_applied_vol  = 35;  /* 上次实际应用到 ALC 的音量 */
 static int           s_mute              = 0;
 /* I2S 时钟跟踪：避免重复重配 */
-static int           s_last_i2s_rate     = 48000;
-static int           s_last_i2s_bits     = 16;
-static int           s_last_i2s_ch       = 2;
 /* 断点续播：记住暂停/停止时的播放位置 */
 static int           s_saved_pos_sec     = 0;
 static int           s_pending_seek_sec  = 0;  /* 延迟到 RUNNING 状态再 seek */
@@ -436,12 +433,7 @@ static esp_gmf_err_t pipeline_event_cb(esp_gmf_event_pkt_t *event, void *ctx)
             if (bits != 16 && bits != 24 && bits != 32) bits = 16;
             if (ch <= 0 || ch > 2) ch = 2;
             ESP_LOGI(TAG, "Audio info: %d Hz, %d ch, %d bit", rate, ch, bits);
-            if (rate != s_last_i2s_rate || bits != s_last_i2s_bits || ch != s_last_i2s_ch) {
-                audio_out_set_clk(NULL, rate, ch, bits);
-                s_last_i2s_rate = rate;
-                s_last_i2s_bits = bits;
-                s_last_i2s_ch   = ch;
-            }
+            audio_out_set_clk(NULL, rate, ch, bits);
         }
     }
     return ESP_GMF_ERR_OK;
@@ -774,6 +766,9 @@ static void consume_miplay_media_events_locked(void)
     }
 
     while (xQueueReceive(s_miplay_media_queue, event, 0) == pdTRUE) {
+        if ((event->changed & MIPLAY_MEDIA_CHANGED_FIRST_PACKET) && miplay_is_audio_paused()) {
+            continue;
+        }
         bool event_has_position = (event->changed & MIPLAY_MEDIA_CHANGED_POSITION) != 0;
         bool id_changed = (event->changed & MIPLAY_MEDIA_CHANGED_ID) &&
                           event->id[0] && strcmp(s_miplay_id, event->id) != 0;
@@ -1052,11 +1047,6 @@ static void _do_play(const char *uri_in, int seek_sec)
     *w = '\0';
     uri = decoded_uri;
 
-    /* 重置 I2S 跟踪，确保新歌重新配置 */
-    s_last_i2s_rate = 0;
-    s_last_i2s_bits = 0;
-    s_last_i2s_ch   = 0;
-
     /* 如果管线已被 stop（如切歌），重置元素状态为 INITIALIZED 才能重新注册 job */
     esp_gmf_pipeline_reset(s_pipe);
 
@@ -1127,10 +1117,6 @@ static void dlna_detach_miplay_if_active(void)
     s_miplay_position_anchor_us = 0;
     miplay_pipeline_stop();
     custom_dlna_set_ssdp_suppressed(false);
-    /* 重置 I2S 跟踪，DLNA 播放时强制重配时钟 */
-    s_last_i2s_rate = 0;
-    s_last_i2s_bits = 0;
-    s_last_i2s_ch   = 0;
 }
 
 static void cb_play(void)
@@ -3021,10 +3007,6 @@ static void dlna_on_miplay_connected(bool connected)
          * DLNA 的 codec_dev open 抢不到输出。 */
         ESP_LOGI(TAG, "=== MiPlay disconnected → stopping MiPlay pipeline, resuming DLNA ===");
         miplay_pipeline_stop();
-        /* 重置 I2S 跟踪，让 DLNA 下次播放强制重配时钟 */
-        s_last_i2s_rate = 0;
-        s_last_i2s_bits = 0;
-        s_last_i2s_ch   = 0;
         lvgl_port_lock();
         lvgl_port_ui_set_speaker_mode(false);
         lvgl_port_unlock();
@@ -3195,14 +3177,12 @@ void app_main(void)
     }
 
     /* ── 超级小爱 2.0 语音（必须在 LVGL 之后：避免挤占内部 SRAM 导致 lvgl_tick_task 创建失败黑屏）── */
-    {
-        esp_err_t xret = xiaoai_voice_init(true);
-        if (xret != ESP_OK) {
-            ESP_LOGE(TAG, "xiaoai_voice_init failed: %s", esp_err_to_name(xret));
-        }
+    esp_err_t xret = xiaoai_voice_init(true);
+    if (xret != ESP_OK) {
+        ESP_LOGE(TAG, "xiaoai_voice_init failed: %s", esp_err_to_name(xret));
     }
     /* 独立云对话：录麦→AIVS(ASR+对话+TTS)→喇叭播回复，周期循环 */
-    {
+    if (xret == ESP_OK) {
         esp_err_t cret = xiaoai_voice_cloud_start();
         if (cret != ESP_OK) {
             ESP_LOGE(TAG, "xiaoai_voice_cloud_start FAIL: %s", esp_err_to_name(cret));

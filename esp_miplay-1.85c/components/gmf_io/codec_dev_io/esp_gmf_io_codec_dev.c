@@ -139,12 +139,6 @@ static esp_gmf_err_io_t _codec_dev_release_write(esp_gmf_io_handle_t handle, voi
         return ESP_GMF_IO_OK;
     }
     ESP_LOGD(TAG, "Write %d bytes", pload->valid_size);
-    i2s_chan_handle_t tx_handle = audio_out_get_tx_handle();
-    if (!tx_handle) {
-        ESP_LOGE(TAG, "tx_handle is NULL");
-        return ESP_GMF_IO_FAIL;
-    }
-
     uint8_t *write_buf = (uint8_t *)pload->buf;
     size_t write_size = pload->valid_size;
 
@@ -171,8 +165,8 @@ static esp_gmf_err_io_t _codec_dev_release_write(esp_gmf_io_handle_t handle, voi
     uint8_t *data = write_buf;
     size_t remaining = write_size;
     while (remaining > 0) {
-        esp_err_t ret = i2s_channel_write(tx_handle, data, remaining, &bytes_written, 500);
-        if (ret != ESP_OK) {
+        esp_err_t ret = audio_out_write_alc(data, remaining, &bytes_written, 500);
+        if (ret != ESP_OK || bytes_written == 0) {
             ESP_LOGE(TAG, "i2s_channel_write failed, remaining: %d, ret: %d", remaining, ret);
             return ESP_GMF_IO_FAIL;
         }
