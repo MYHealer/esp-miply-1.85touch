@@ -10,6 +10,7 @@
 #include "board.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "esp_random.h"
 #include "esp_netif.h"
 #include "esp_event.h"
 
@@ -247,12 +248,34 @@ static BaseType_t dlna_create_task(TaskFunction_t task, const char *name,
     return ret;
 }
 
+/* ── Wi-Fi 省电模式：按播放状态自适应 ──
+ * 实时音频流用 WIFI_PS_NONE（避免 DTIM 休眠引入的接收延迟 → 卡顿/爆音）；
+ * 空闲/暂停/待机降到 WIFI_PS_MIN_MODEM（按 DTIM 周期醒来，射频间歇休眠）。
+ * 注：ESP-IDF 要求 station 开启 modem-sleep 才支持自动 Light-sleep 协同；
+ * 常开 WIFI_PS_NONE 会让空闲态也一直占着射频。 */
+static void wifi_ps_update(bool realtime)
+{
+    wifi_ps_type_t want = realtime ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM;
+    wifi_ps_type_t cur;
+    if (esp_wifi_get_ps(&cur) == ESP_OK && cur == want) return;
+    if (esp_wifi_set_ps(want) == ESP_OK) {
+        ESP_LOGI(TAG, "WiFi PS -> %s", realtime ? "NONE (realtime)"
+                                                 : "MIN_MODEM (power-save)");
+    }
+}
+
 /* ── 写状态（持锁）── */
 static void set_state(play_state_t s)
 {
     if (s_state_mux) xSemaphoreTake(s_state_mux, portMAX_DELAY);
     s_state = s;
     if (s_state_mux) xSemaphoreGive(s_state_mux);
+
+    /* 播放状态变化即刻切换 Wi-Fi 省电档（MiPlay 镜像状态也计入） */
+    bool realtime = (s == PS_PLAYING || s == PS_TRANSITIONING) ||
+                    (s_miplay_connected &&
+                     (s_miplay_state == PS_PLAYING || s_miplay_state == PS_TRANSITIONING));
+    wifi_ps_update(realtime);
 
     /* GENA: 只有真正的状态变迁才 notify (async: safe from esp_audio task) */
     if (s != s_last_notified) {
@@ -2575,6 +2598,9 @@ static void ui_update_task(void *arg)
              s_miplay_state <= PS_TRANSITIONING)
                 ? (play_state_t)s_miplay_state
                 : get_state();
+        /* 统一按「有效 UI 播放态」刷新 Wi-Fi 省电档：
+         * 覆盖 MiPlay 镜像状态切换（不走 set_state）与扫描任务复位 PS 后的恢复。 */
+        wifi_ps_update(ui_state == PS_PLAYING || ui_state == PS_TRANSITIONING);
         /* 空闲态降频到 2Hz，播放态保持 25Hz。
          * 用 TaskNotify 等待：按钮按下时立刻唤醒刷新，不必等满 40ms。
          * 有待发送的音量回控时也保持 40ms，确保尽快发出。 */
@@ -2828,14 +2854,18 @@ static void wifi_retry_schedule(void)
             return;
         }
     }
-    /* 等价于「重建」：先停掉可能待触发的旧请求，避免重连风暴 */
+    /* 等价于「重建」：先停掉可能待触发的旧请求，避免重连风暴。
+     * 指数退避 + 0~25% 随机抖动（exponential backoff with jitter）：
+     * 多台设备/路由器重启后同时重连会撞在同一时刻，抖动可打散重试洪峰。 */
     (void)esp_timer_stop(s_wifi_retry_timer);
+    uint32_t jitter_ms = esp_random() % (uint32_t)(s_wifi_retry_ms / 4 + 1);
+    uint32_t delay_ms = (uint32_t)s_wifi_retry_ms + jitter_ms;
     if (esp_timer_start_once(s_wifi_retry_timer,
-                             (uint64_t)s_wifi_retry_ms * 1000ULL) != ESP_OK) {
+                             (uint64_t)delay_ms * 1000ULL) != ESP_OK) {
         ESP_LOGW(TAG, "wifi_retry start failed");
         return;
     }
-    ESP_LOGI(TAG, "WiFi retry in %d ms", s_wifi_retry_ms);
+    ESP_LOGI(TAG, "WiFi retry in %u ms (base=%d)", (unsigned)delay_ms, s_wifi_retry_ms);
     /* 指数退避封顶 */
     s_wifi_retry_ms *= 2;
     if (s_wifi_retry_ms > WIFI_RETRY_MAX_MS) s_wifi_retry_ms = WIFI_RETRY_MAX_MS;
@@ -3160,9 +3190,12 @@ void app_main(void)
         esp_netif_t *sta_netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
         if (sta_netif) esp_netif_set_hostname(sta_netif, "ESP-1.85c");
     }
-    esp_wifi_set_ps(WIFI_PS_NONE);
+    /* 开机默认 modem-sleep 省电档；播放时由 wifi_ps_update() 切到 WIFI_PS_NONE 保实时 */
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
     esp_wifi_set_protocol(ESP_IF_WIFI_STA,
                           WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);
+    /* 音频流码率 < 2 Mbps，限定 HT20：省电、降低 2.4G 邻道/共存干扰，穿墙更稳 */
+    esp_wifi_set_bandwidth(ESP_IF_WIFI_STA, WIFI_BW_HT20);
     esp_wifi_set_max_tx_power(78);
 
     /* ── mDNS 服务发现（WiFi 已连接）── */

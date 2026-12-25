@@ -138,8 +138,9 @@ static void touch_sample_task(void *arg)
          * （开机日志 INT=0），纯边沿触发会错过第一条边沿，故保留周期轮询。 */
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10));
         touch_poll();
-        /* 心跳：10 秒一条，确认任务活着（放在 poll 之后，不阻塞触摸读取） */
-        if ((++loops % 500) == 0) {
+        /* 心跳：60 秒一条，确认任务活着（放在 poll 之后，不阻塞触摸读取）
+         * 日志含 16 字节寄存器 dump，115200 UART 同步输出耗时数 ms，不宜过频。 */
+        if ((++loops % 6000) == 0) {
             uint8_t base_reg = 0x00;
             uint8_t dump[16] = {0};
             esp_err_t err = i2c_master_transmit_receive(s_touch_device, &base_reg, 1,

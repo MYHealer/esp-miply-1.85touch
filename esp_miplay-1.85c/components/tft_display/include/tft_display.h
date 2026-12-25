@@ -110,6 +110,12 @@ void tft_draw_string_truncate(int x, int y, const char *str, int max_width,
 void tft_write_rect(int x, int y, int w, int h, const uint16_t *data);
 
 /**
+ * @brief 写入 LVGL 小端 RGB565 矩形：拷贝进 DMA 缓冲时顺手交换为屏幕大端
+ * @param data 小端 RGB565 像素数组，长度 w*h（不需要调用方预先 swap）
+ */
+void tft_write_rect_swap(int x, int y, int w, int h, const uint16_t *data);
+
+/**
  * @brief Wait for the next LCD TE edge before sending a frame.
  * @return true if a TE edge arrived, false on timeout or if TE is unavailable
  */
