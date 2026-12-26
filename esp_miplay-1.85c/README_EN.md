@@ -11,7 +11,7 @@
 > NLU routing → A2A/MIoT execution → TTS reply. Phone models are discovered dynamically
 > from your account — no hardcoded devices or credentials.
 
-**Current version: v1.6.0 (public release)**
+**Current version: v1.6.1 (public release)**
 
 ## Hardware
 
@@ -419,6 +419,7 @@ esp_miplay-1.85c/
 
 | Version | Date | Highlights |
 |---------|------|------------|
+| **v1.6.1** | 2026-12-26 | **Audio stutter fix**: MiPlay TS ring buffer 32KB→64KB; I2S DMA descriptors 12→20 (buffer depth ~128ms→213ms) to absorb decode bursts and reduce write-blocking stutter |
 | **v1.6.0** | 2026-11-29 | **Public release**: full Super XiaoAI 2.0 voice pipeline (wake→ASR→NLU→A2A/MIoT→TTS); MiHome QR login + credential refresh; removed all compile-time credentials and hardcoded phone models in favor of runtime discovery; removed real WiFi credentials (placeholders) |
 | **v1.5.0** | 2026-09-18 | Full PSRAM alignment (casting crashes fixed); provisioning scan fix; 2-minute screen lock + playback-state fix; standalone buildable repo |
 | v1.4.0 | 2026-09-17 | MiPlay reconnect stutter fix; enhanced screensaver |
