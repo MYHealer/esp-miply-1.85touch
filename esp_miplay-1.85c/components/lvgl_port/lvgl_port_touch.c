@@ -13,6 +13,7 @@
 static const char *TAG = "LVGL_TOUCH";
 
 #define CST816S_I2C_ADDRESS 0x15  /* Demo uses CST816S at 0x15 */
+#define CST816S_GESTURE_REG 0x01  /* GestureID 起始，连续读 6 字节得 gesture/points/x/y */
 #define CST816S_DATA_REG    0x02
 #define CST816S_CHIP_ID_REG 0xA7
 #define CST816S_AUTOSLEEP_REG 0xFE
@@ -32,6 +33,12 @@ static volatile int s_touch_y;
 static uint32_t s_read_failures;
 static bool s_read_callback_logged;
 static bool s_poll_logged;
+/* 最小按压保持：快速轻触时 press/release 可能落在两次 poll 之间，
+ * LVGL 的 lv_timer_handler 若在 pressed 窗口外运行就永远不生成 CLICKED
+ * （表现为键盘某些键点不中）。检测到 press 后锁存 pressed 至少 40ms，
+ * 保证至少一个 LVGL 刷新周期看到 PRESSED 状态。 */
+static uint32_t s_press_until_ms = 0;
+#define TOUCH_MIN_PRESS_MS 40
 
 static void touch_set_released(void)
 {
@@ -54,8 +61,12 @@ static bool touch_poll(void)
         ESP_LOGI(TAG, "CST816S direct poll active");
     }
 
-    uint8_t reg = CST816S_DATA_REG;
-    uint8_t point[5] = {0};
+    /* 对齐官方 1.85C demo / esp_lcd_touch_cst816s：从 0x01(GestureID) 读 6 字节
+     *   buf[0]=gesture, buf[1]=points(低4位), buf[2]=x_h(低4位), buf[3]=x_l,
+     *   buf[4]=y_h(低4位), buf[5]=y_l
+     * 单点触摸时 gesture>0 但 points 可能为 0，用 gesture 兜底判定有效触摸。 */
+    uint8_t reg = CST816S_GESTURE_REG;
+    uint8_t point[6] = {0};
     if (!s_touch_device) return false;
 
     esp_err_t ret = i2c_master_transmit_receive(s_touch_device, &reg, 1, point,
@@ -69,23 +80,19 @@ static bool touch_poll(void)
     }
     s_read_failures = 0;
 
-    /* 诊断：按住屏幕时打印原始寄存器字节，定位数据布局 */
-    if ((point[0] & 0x0F) > 0 || point[0] > 0) {
-        static uint32_t diag_count;
-        if ((++diag_count % 50) == 1) {
-            ESP_LOGW(TAG, "raw[0..4]: %02X %02X %02X %02X %02X",
-                     point[0], point[1], point[2], point[3], point[4]);
-        }
-    }
-
-    /* CST816S stores the number of active points in the low nibble. */
-    if ((point[0] & 0x0F) == 0) {
-        touch_set_released();
+    uint32_t now_ms = lv_tick_get();
+    bool valid = ((point[1] & 0x0F) > 0) || (point[0] > 0);
+    if (!valid) {
+        /* 释放也要等最小按压窗口过去，避免快速轻触被判成没按下 */
+        portENTER_CRITICAL(&s_touch_lock);
+        bool hold = (now_ms - s_press_until_ms) < TOUCH_MIN_PRESS_MS;
+        portEXIT_CRITICAL(&s_touch_lock);
+        if (!hold) touch_set_released();
         return true;
     }
 
-    int x = ((point[1] & 0x0F) << 8) | point[2];
-    int y = ((point[3] & 0x0F) << 8) | point[4];
+    int x = ((point[2] & 0x0F) << 8) | point[3];
+    int y = ((point[4] & 0x0F) << 8) | point[5];
     if (x >= 0 && x < 360 && y >= 0 && y < 360) {
         bool was_pressed;
         portENTER_CRITICAL(&s_touch_lock);
@@ -93,8 +100,9 @@ static bool touch_poll(void)
         s_touch_x = x;
         s_touch_y = y;
         s_touch_pressed = true;
+        s_press_until_ms = now_ms;
         portEXIT_CRITICAL(&s_touch_lock);
-        if (!was_pressed) ESP_LOGI(TAG, "touch pressed at (%d,%d)", x, y);
+        if (!was_pressed) ESP_LOGI(TAG, "touch pressed at (%d,%d) g=%u", x, y, point[0]);
     } else {
         touch_set_released();
     }
