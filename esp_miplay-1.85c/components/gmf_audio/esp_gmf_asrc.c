@@ -79,7 +79,7 @@ static esp_gmf_job_err_t esp_gmf_asrc_open(esp_gmf_element_handle_t self, void *
     esp_asrc_cfg_t *asrc_info = (esp_asrc_cfg_t *)OBJ_GET_CFG(self);
     ESP_GMF_NULL_CHECK(TAG, asrc_info, {return ESP_GMF_JOB_ERR_FAIL;});
     esp_gmf_job_err_t job_ret = ESP_GMF_JOB_ERR_OK;
-    esp_gmf_oal_mutex_lock(((esp_gmf_audio_element_t *)self)->lock);
+    esp_gmf_oal_mutex_lock(ESP_GMF_ELEMENT_GET(self)->lock);
     esp_asrc_err_t ret = esp_asrc_open(asrc_info, &asrc->asrc_hd);
     ESP_GMF_RET_ON_ERROR(TAG, ret, {job_ret = ESP_GMF_JOB_ERR_FAIL; goto __asrc_open_exit;}, "Failed to create ASRC handle %d", ret);
     ret = esp_asrc_get_bytes_per_sample(asrc->asrc_hd, &asrc->in_sample_bytes, &asrc->out_sample_bytes);
@@ -91,7 +91,7 @@ static esp_gmf_job_err_t esp_gmf_asrc_open(esp_gmf_element_handle_t self, void *
     asrc->need_reopen = false;
     esp_gmf_asrc_update_bypass(asrc, asrc_info);
 __asrc_open_exit:
-    esp_gmf_oal_mutex_unlock(((esp_gmf_audio_element_t *)self)->lock);
+    esp_gmf_oal_mutex_unlock(ESP_GMF_ELEMENT_GET(self)->lock);
     if (job_ret != ESP_GMF_JOB_ERR_OK) {
         return job_ret;
     }
@@ -104,12 +104,12 @@ static esp_gmf_job_err_t esp_gmf_asrc_close(esp_gmf_element_handle_t self, void 
 {
     esp_gmf_asrc_t *asrc = (esp_gmf_asrc_t *)self;
     ESP_LOGD(TAG, "Closed, %p", self);
-    esp_gmf_oal_mutex_lock(((esp_gmf_audio_element_t *)self)->lock);
+    esp_gmf_oal_mutex_lock(ESP_GMF_ELEMENT_GET(self)->lock);
     if (asrc->asrc_hd != NULL) {
         esp_asrc_close(asrc->asrc_hd);
         asrc->asrc_hd = NULL;
     }
-    esp_gmf_oal_mutex_unlock(((esp_gmf_audio_element_t *)self)->lock);
+    esp_gmf_oal_mutex_unlock(ESP_GMF_ELEMENT_GET(self)->lock);
     return ESP_GMF_JOB_ERR_OK;
 }
 
@@ -304,7 +304,7 @@ static esp_gmf_err_t esp_gmf_asrc_set_dest_field(esp_gmf_element_handle_t handle
     ESP_GMF_NULL_CHECK(TAG, cfg, return ESP_GMF_ERR_FAIL);
     esp_gmf_err_t ret = ESP_GMF_ERR_OK;
     esp_gmf_asrc_t *asrc = (esp_gmf_asrc_t *)handle;
-    esp_gmf_oal_mutex_lock(((esp_gmf_audio_element_t *)handle)->lock);
+    esp_gmf_oal_mutex_lock(ESP_GMF_ELEMENT_GET(handle)->lock);
     if (update_rate && (cfg->dest_info.sample_rate != dest_rate)) {
         cfg->dest_info.sample_rate = dest_rate;
         asrc->need_reopen = true;
@@ -317,7 +317,7 @@ static esp_gmf_err_t esp_gmf_asrc_set_dest_field(esp_gmf_element_handle_t handle
         cfg->dest_info.bits_per_sample = dest_bits;
         asrc->need_reopen = true;
     }
-    esp_gmf_oal_mutex_unlock(((esp_gmf_audio_element_t *)handle)->lock);
+    esp_gmf_oal_mutex_unlock(ESP_GMF_ELEMENT_GET(handle)->lock);
     return ret;
 }
 

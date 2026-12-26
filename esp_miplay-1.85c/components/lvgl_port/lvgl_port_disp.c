@@ -20,11 +20,10 @@ static const char *TAG = "LVGL_DISP";
 
 /* LVGL 画布放 PSRAM。ESP32-S3 的 GDMA (EDMA) 可以直接读 PSRAM —— demo 就是把
  * LVGL 缓冲指针直接交给 esp_lcd_panel_draw_bitmap 的，无需 SRAM bounce。
- * 1/20 屏小块渲染（demo 同款）：小块 flush 只要几 ms，撕裂不可见。 */
-/* 30 行/块：封面旋转脏矩形 148x148 从 ~9 次 flush 降到 ~5 次，
- * 减少 QSPI 传输/bounce memcpy/同步等待次数，压低帧抖动；draw buffer 仍在 PSRAM，
- * 封面源图保持 148x148 1:1，清晰度零损失。 */
-#define DISP_BUF_ROWS  (TFT_H / 12)   /* 30 rows per LVGL draw buffer */
+ * 条带高度按内部 DMA bounce 缓冲容量对齐：360*22*2 = 15840B ≤ 16KB
+ * （tft_display.c 的 TFT_MAX_TRANSFER_SZ），每次 flush 一趟 QSPI 事务，
+ * 整屏 flush 次数 20 → 17；再大就会被 chunk 拆回多趟，反而没有收益。 */
+#define DISP_BUF_ROWS  22
 #define DISP_PIXEL_BYTES 2      /* RGB565 */
 /* LVGL tick 任务用内部 RAM 栈（回调里写 NVS flash，PSRAM 栈会断言崩溃）。
  * 16KB 对 lv_timer_handler 过宽，10KB 仍留充足余量并释放 6KB 内部 DRAM。 */
@@ -42,9 +41,10 @@ static void disp_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_ma
     int w = lv_area_get_width(area);
     int h = lv_area_get_height(area);
     /* ST77916 QSPI expects big-endian RGB565; LVGL native is little-endian on
-     * ESP32-S3. Swap in place, then hand the PSRAM buffer straight to EDMA. */
-    lv_draw_sw_rgb565_swap(px_map, w * h);
-    tft_write_rect(area->x1, area->y1, w, h, (const uint16_t *)px_map);
+     * ESP32-S3. tft_write_rect_swap() byte-swaps while copying into the
+     * internal DMA bounce buffer — avoids an extra in-place swap pass over
+     * PSRAM (previously: swap PSRAM in place, then memcpy to bounce). */
+    tft_write_rect_swap(area->x1, area->y1, w, h, (const uint16_t *)px_map);
     lv_display_flush_ready(disp);
 }
 
@@ -59,14 +59,19 @@ static void lvgl_tick_task(void *arg)
     int tick = 0;
     while (1) {
         lvgl_port_lock();
-        lv_timer_handler();
+        uint32_t wait_ms = lv_timer_handler();
         lvgl_port_unlock();
-        if ((++tick % 200) == 0) {
+        /* lv_timer_handler() 返回距下一个到期的 ms 数：按需延时，空闲时不再
+         * 每 5ms 空转一次（降低 LVGL 锁竞争与后台唤醒次数）。
+         * 无定时器就绪（0xFFFFFFFF）或过长时封顶 20ms，保证新定时器/手势及时响应。 */
+        if (wait_ms > 20) wait_ms = 20;
+        if (wait_ms < 1) wait_ms = 1;
+        if ((++tick % 3000) == 0) {
             ESP_LOGI("LVGL_TICK", "alive (heap=%d stack_hwm=%u)",
                      esp_get_free_heap_size(),
                      (unsigned)uxTaskGetStackHighWaterMark(NULL));
         }
-        vTaskDelay(pdMS_TO_TICKS(5));
+        vTaskDelay(pdMS_TO_TICKS(wait_ms));
     }
 }
 

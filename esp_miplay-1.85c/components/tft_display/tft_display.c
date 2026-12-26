@@ -209,7 +209,21 @@ bool tft_wait_for_te(void)
     return xSemaphoreTake(s_lcd_te_semaphore, pdMS_TO_TICKS(25)) == pdTRUE;
 }
 
-void tft_write_rect(int x, int y, int w, int h, const uint16_t *data)
+/* 把 RGB565 像素拷入内部 DMA bounce；swap=true 时同时做大小端交换（ST77916 要 BE）。
+ * 合并拷贝与 swap：省掉调用方先在 PSRAM 上 in-place swap 的一整趟读写。 */
+static void tft_bounce_copy(uint8_t *dst, const uint16_t *src, size_t pixels, bool swap)
+{
+    if (!swap) {
+        memcpy(dst, src, pixels * sizeof(uint16_t));
+        return;
+    }
+    uint16_t *d = (uint16_t *)dst;
+    for (size_t i = 0; i < pixels; ++i) {
+        d[i] = __builtin_bswap16(src[i]);
+    }
+}
+
+static void tft_write_rect_impl(int x, int y, int w, int h, const uint16_t *data, bool swap)
 {
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || !data) return;
     if (x + w > TFT_W) w = TFT_W - x;
@@ -219,20 +233,21 @@ void tft_write_rect(int x, int y, int w, int h, const uint16_t *data)
     size_t bytes = (size_t)w * (size_t)h * sizeof(uint16_t);
     const void *src = data;
 
-    /* Copy into pre-allocated DMA bounce buffer so SPI never has to malloc
-     * a priv TX buffer at flush time (fails under TLS/HTTP memory pressure). */
+    /* 拷贝进预分配的内部 DMA bounce buffer：PSRAM 源不能稳定直接给 SPI DMA，
+     * 且 flush 时临时 malloc 在 TLS/HTTP 内存紧张时会失败。 */
     if (s_dma_bounce) {
+        const uint8_t *p = (const uint8_t *)data;
         if (bytes > TFT_MAX_TRANSFER_SZ) {
             /* Chunked: send in slices that fit the bounce buffer. */
-            const uint8_t *p = (const uint8_t *)data;
             size_t row_bytes = (size_t)w * sizeof(uint16_t);
             size_t rows_per = TFT_MAX_TRANSFER_SZ / row_bytes;
             if (rows_per == 0) rows_per = 1;
             int yy = 0;
             while (yy < h) {
                 int chunk_h = (int)((h - yy) < (int)rows_per ? (h - yy) : (int)rows_per);
-                size_t chunk_bytes = row_bytes * chunk_h;
-                memcpy(s_dma_bounce, p + (size_t)yy * row_bytes, chunk_bytes);
+                tft_bounce_copy(s_dma_bounce,
+                                (const uint16_t *)(p + (size_t)yy * row_bytes),
+                                (size_t)w * (size_t)chunk_h, swap);
                 esp_lcd_panel_draw_bitmap(s_panel,
                     x + TFT_X_OFFSET, y + yy + TFT_Y_OFFSET,
                     x + w + TFT_X_OFFSET, y + yy + chunk_h + TFT_Y_OFFSET,
@@ -241,13 +256,37 @@ void tft_write_rect(int x, int y, int w, int h, const uint16_t *data)
             }
             return;
         }
-        memcpy(s_dma_bounce, data, bytes);
+        tft_bounce_copy(s_dma_bounce, data, (size_t)w * (size_t)h, swap);
         src = s_dma_bounce;
+    } else if (swap) {
+        /* 兜底：bounce 分配失败时按行用栈缓冲 swap 后发送（w ≤ 360 → ≤720B 栈） */
+        uint16_t line[TFT_W];
+        for (int yy = 0; yy < h; ++yy) {
+            const uint16_t *row = (const uint16_t *)((const uint8_t *)data +
+                                                     (size_t)yy * (size_t)w * sizeof(uint16_t));
+            for (int xx = 0; xx < w; ++xx) line[xx] = __builtin_bswap16(row[xx]);
+            esp_lcd_panel_draw_bitmap(s_panel,
+                x + TFT_X_OFFSET, y + yy + TFT_Y_OFFSET,
+                x + w + TFT_X_OFFSET, y + yy + 1 + TFT_Y_OFFSET,
+                line);
+        }
+        return;
     }
 
     esp_lcd_panel_draw_bitmap(s_panel, x + TFT_X_OFFSET, y + TFT_Y_OFFSET,
                               x + w + TFT_X_OFFSET, y + h + TFT_Y_OFFSET,
                               (void *)src);
+}
+
+void tft_write_rect(int x, int y, int w, int h, const uint16_t *data)
+{
+    tft_write_rect_impl(x, y, w, h, data, false);
+}
+
+/* LVGL flush 专用：源为 LVGL 小端 RGB565，直接拷贝并 swap 进 DMA 缓冲 */
+void tft_write_rect_swap(int x, int y, int w, int h, const uint16_t *data)
+{
+    tft_write_rect_impl(x, y, w, h, data, true);
 }
 
 esp_err_t tft_init(void)

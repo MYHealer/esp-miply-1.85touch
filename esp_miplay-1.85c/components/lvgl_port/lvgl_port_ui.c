@@ -2299,6 +2299,13 @@ static void _show_standby_screen(void)
 
     _update_standby_time();
     lv_scr_load(s_standby_scr);
+    /* 待机时钟屏降背光省电（夜间也不刺眼）：降到用户亮度的 25%（下限 5）。
+     * 醒来时在 _show_parent_screen() 恢复 s_brightness_current。 */
+    {
+        uint8_t dim = (uint8_t)(((uint32_t)s_brightness_current * 25U) / 100U);
+        if (dim < 5U) dim = 5U;
+        tft_set_backlight(dim);
+    }
     ESP_LOGI(TAG, "Entered standby clock screen");
 }
 
@@ -2308,6 +2315,7 @@ static void _show_parent_screen(void)
     if (current == s_standby_scr) {
         lv_obj_t *target = s_parent_screen ? s_parent_screen : s_main_scr;
         s_parent_screen = NULL;
+        tft_set_backlight(s_brightness_current);   /* 恢复待机前亮度 */
         lv_scr_load(target);
         return;
     }

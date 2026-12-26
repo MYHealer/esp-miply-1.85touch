@@ -2,7 +2,9 @@ name: ESP32-S3 test firmware
 
 on:
   push:
-    branches: [test/firmware-reliability]
+    branches:
+      - test/firmware-reliability
+      - "test/**"
   workflow_dispatch:
 
 permissions:

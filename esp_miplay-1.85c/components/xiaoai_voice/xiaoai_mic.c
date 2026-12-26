@@ -89,10 +89,12 @@ static void mic_capture_task(void *arg)
                 }
             }
         }
-        /* 调试：每 ~1s 打印 RMS（验证麦是否有信号输入） */
+        /* 调试：每 ~10s 打印 RMS（验证麦是否有信号输入）。
+         * 降为 LOGD + 拉长周期：1Hz 的 INFO 日志经 115200 UART 同步输出
+         * 每次要阻塞数 ms，长期看是纯功耗/CPU 浪费。 */
         {
             static uint32_t s_dbg_cnt = 0;
-            if ((++s_dbg_cnt % 30) == 0) {
+            if ((++s_dbg_cnt % 300) == 0) {
                 double sum = 0;
                 size_t ns = n_samples < 512 ? n_samples : 512;
                 for (size_t i = 0; i < ns; i++) {
@@ -100,7 +102,7 @@ static void mic_capture_task(void *arg)
                     sum += (double)v * v;
                 }
                 double rms = (ns > 0) ? sqrt(sum / ns) : 0;
-                ESP_LOGI(TAG, "mic RMS=%.1f samples=%u", rms, (unsigned)n_samples);
+                ESP_LOGD(TAG, "mic RMS=%.1f samples=%u", rms, (unsigned)n_samples);
             }
         }
         /* 串口打点：每 ~100ms 打印一次 RMS，方便 M2 对麦说话观察 */
