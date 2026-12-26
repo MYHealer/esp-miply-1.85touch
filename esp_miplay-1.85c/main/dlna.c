@@ -2335,8 +2335,11 @@ static void miplay_pipeline_init(void)
         return;
     }
 
-    /* 1. TS ring buffer：MiPlay 媒体任务 → io_miplay 的数据通道 */
-    s_ts_ringbuf = xRingbufferCreate(32 * 1024, RINGBUF_TYPE_BYTEBUF);
+    /* 1. TS ring buffer：MiPlay 媒体任务 → io_miplay 的数据通道。
+     * 64KB（原 32KB）：MiPlay 推流 TCP 突发时单包/连续包会短时涌入，
+     * 32KB 在解码跟不上时易被写满丢包导致卡顿；64KB 增大突发缓冲余量，
+     * 由 pvPortMalloc 分配到 PSRAM，不占用内部 SRAM。 */
+    s_ts_ringbuf = xRingbufferCreate(64 * 1024, RINGBUF_TYPE_BYTEBUF);
     if (!s_ts_ringbuf) {
         ESP_LOGE(TAG, "[MiPlay] TS ring buffer create failed");
         return;
