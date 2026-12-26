@@ -54,7 +54,11 @@ esp_codec_dev_handle_t audio_out_init(void)
 
     i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
     chan_cfg.auto_clear = true;
-    chan_cfg.dma_desc_num = 12;
+    /* DMA 描述符 12→20（单 descriptor = 512帧×2ch×2B = 2048B，总 24KB→40KB，
+     * 48kHz 下缓冲深度 128ms→213ms）。MiPlay 解码突发写入时 I2S 以固定速率消费，
+     * 缓冲过浅会让 i2s_channel_write 反复阻塞 58ms 产生听感卡顿；加深后吸收突发。
+     * 增量 16KB 走内部 DMA 可达 RAM，启动早期分配，余量充足。 */
+    chan_cfg.dma_desc_num = 20;
     chan_cfg.dma_frame_num = 512;
     esp_err_t ret = i2s_new_channel(&chan_cfg, &s_tx_handle, NULL);
     if (ret != ESP_OK) {
