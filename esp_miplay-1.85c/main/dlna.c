@@ -3028,21 +3028,40 @@ static bool dlna_audio_is_busy(void)
     return (st == PS_PLAYING || st == PS_TRANSITIONING);
 }
 
+/* 充电提示音：仅在「稳定确认插入充电」时播一次，直到稳定确认拔线才复位。
+ * bat_monitor_is_charging() 靠电压趋势判定，插着 USB 时电压持平/波动会让状态
+ * 在 true/false 间抖动；单次上升沿会因此反复触发 chime。这里用连续计数去抖 +
+ * 单次锁存（announced）确保一次插入只弹一次，且必须真正拔线后才允许下次再弹。 */
 static void charge_monitor_task(void *arg)
 {
-    bool prev_charging = false;
-    bool first = true;
+    const int ON_NEED  = 3;   /* 连续 3 次(6s)稳定充电 = 确认插入 */
+    const int OFF_NEED = 2;   /* 连续 2 次(4s)未充电 = 确认拔线 */
+    int confirm_on  = 0;
+    int confirm_off = 0;
+    bool announced  = false;  /* 本次插入已播报过 */
 
     while (1) {
         bool charging = bat_monitor_is_charging();
-        if (first) {
-            prev_charging = charging;
-            first = false;
-        } else if (charging && !prev_charging) {
-            ESP_LOGI(TAG, "Charger connected → chime");
+        if (charging) {
+            confirm_on++;
+            confirm_off = 0;
+        } else {
+            confirm_off++;
+            confirm_on = 0;
+        }
+
+        if (confirm_on >= ON_NEED && !announced) {
+            announced = true;
+            ESP_LOGI(TAG, "Charger connected (stable) → chime once");
             chime_play_charge();
         }
-        prev_charging = charging;
+        /* 拔线复位需电压真正跌破充电阈值(3850mV)：满电插着USB时电压在
+         * 4000mV 附近，is_charging() 会因"满电"返回 false，但不能算拔线，
+         * 否则会误解锁导致反复弹提示音。 */
+        bool voltage_below_charger = (bat_monitor_get_volts() * 1000.0f) < 3850.0f;
+        if (confirm_off >= OFF_NEED && voltage_below_charger) {
+            announced = false;   /* 确认拔线，允许下次插入再播 */
+        }
         vTaskDelay(pdMS_TO_TICKS(2000));
     }
 }
@@ -3195,7 +3214,9 @@ void app_main(void)
     if (tft_ret != ESP_OK) {
         ESP_LOGE(TAG, "TFT initialization failed: %s", esp_err_to_name(tft_ret));
     } else {
-        ESP_ERROR_CHECK(lvgl_port_init(5));
+        /* 优先级 6（原 5）：减少 Core0 上 WiFi/协议任务对 LVGL 旋转刷新的抢占抖动，
+         * 保持 148x148 封面 1:1 原分辨率不降清晰度；仍低于 Core1 音频管线(8)。 */
+        ESP_ERROR_CHECK(lvgl_port_init(6));
     }
 
     /* ── 超级小爱 2.0 语音（必须在 LVGL 之后：避免挤占内部 SRAM 导致 lvgl_tick_task 创建失败黑屏）── */

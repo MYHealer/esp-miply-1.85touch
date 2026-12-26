@@ -21,7 +21,10 @@ static const char *TAG = "LVGL_DISP";
 /* LVGL 画布放 PSRAM。ESP32-S3 的 GDMA (EDMA) 可以直接读 PSRAM —— demo 就是把
  * LVGL 缓冲指针直接交给 esp_lcd_panel_draw_bitmap 的，无需 SRAM bounce。
  * 1/20 屏小块渲染（demo 同款）：小块 flush 只要几 ms，撕裂不可见。 */
-#define DISP_BUF_ROWS  (TFT_H / 20)   /* 18 rows per LVGL draw buffer, like demo */
+/* 30 行/块：封面旋转脏矩形 148x148 从 ~9 次 flush 降到 ~5 次，
+ * 减少 QSPI 传输/bounce memcpy/同步等待次数，压低帧抖动；draw buffer 仍在 PSRAM，
+ * 封面源图保持 148x148 1:1，清晰度零损失。 */
+#define DISP_BUF_ROWS  (TFT_H / 12)   /* 30 rows per LVGL draw buffer */
 #define DISP_PIXEL_BYTES 2      /* RGB565 */
 /* LVGL tick 任务用内部 RAM 栈（回调里写 NVS flash，PSRAM 栈会断言崩溃）。
  * 16KB 对 lv_timer_handler 过宽，10KB 仍留充足余量并释放 6KB 内部 DRAM。 */

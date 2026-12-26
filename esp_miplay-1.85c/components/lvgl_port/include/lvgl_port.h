@@ -48,8 +48,9 @@ void lvgl_port_unlock(void);
  *  UI 创建 + 更新接口
  * ══════════════════════════════════════════════ */
 
-/* Decode covers to the 148px disc size and display them 1:1. */
-#define LVGL_PORT_COVER_SRC_SIZE 148
+/* 封面圆盘 156px（半径 78），比唱片内孔透明区(r<=74)略大，
+ * 与唱片不透明区(r>=76)无缝衔接；1:1 显示不降清晰度。 */
+#define LVGL_PORT_COVER_SRC_SIZE 156
 
 void lvgl_port_ui_create(void);
 void lvgl_port_ui_set_title(const char *title);

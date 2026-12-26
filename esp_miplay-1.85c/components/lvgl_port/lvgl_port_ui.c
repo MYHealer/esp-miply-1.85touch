@@ -476,7 +476,7 @@ static void _hide_capsule_popup(void);
 #define UI_CENTER_Y       (TFT_H / 2)
 #define UI_SAFE_X         30
 #define UI_SAFE_W         (TFT_W - UI_SAFE_X * 2)
-#define UI_COVER_SIZE     148
+#define UI_COVER_SIZE     156
 #define UI_COVER_ZOOM     768
 #define UI_COVER_ART_ZOOM 408
 #define UI_BTN_PLAY_SIZE    42
@@ -2552,7 +2552,7 @@ void lvgl_port_ui_create(void)
     /* ====== 封面（容器圆形裁剪 + 图片在容器内旋转） ====== */
     s_cover_container = lv_obj_create(scr);
     lv_obj_set_size(s_cover_container, UI_COVER_SIZE, UI_COVER_SIZE);
-    lv_obj_set_pos(s_cover_container, UI_CENTER_X - UI_COVER_SIZE / 2, 54);
+    lv_obj_set_pos(s_cover_container, UI_CENTER_X - UI_COVER_SIZE / 2, 128 - UI_COVER_SIZE / 2);
     lv_obj_set_style_radius(s_cover_container, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_clip_corner(s_cover_container, true, 0);
     lv_obj_set_style_border_width(s_cover_container, 0, 0);
@@ -3178,8 +3178,11 @@ static void _update_bg_from_cover(const uint16_t *pixels, int w, int h)
             float L, a, b;
             _rgb565_to_lab(pixels[y * w + x], &L, &a, &b);
             float chroma = sqrtf(a * a + b * b);
-            /* 色度加权：灰度/黑白 chroma≈0 → 权重≈0，杜绝平均色被冲淡 */
-            float wt = (chroma > 5.0f) ? chroma * chroma : 0.1f;
+            /* 色度加权：灰度/黑白 chroma≈0 → 权重≈0，杜绝平均色被冲淡。
+             * 用线性 chroma（非平方）并对高饱和红绿轴(a*)温和抑制，避免
+             * 小面积高饱和红因 chroma² 暴涨而系统性抢走主色。 */
+            float wt = (chroma > 5.0f) ? (chroma * 0.7f + 5.0f) : 0.1f;
+            if (a > 30.0f) wt *= (30.0f / a);   /* 抑制偏红(a* 大)的过度权重 */
             Ls[n] = L; as[n] = a; bs[n] = b; ws[n] = wt; asg[n] = 0;
             sumL += L * wt; suma += a * wt; sumb += b * wt; sumw += wt;
             n++;
@@ -3218,12 +3221,18 @@ static void _update_bg_from_cover(const uint16_t *pixels, int w, int h)
         for (int k = 0; k < COVER_COLOR_K; k++)
             if (nw[k] > 0.0f) { kL[k]=nL[k]/nw[k]; ka[k]=na[k]/nw[k]; kb[k]=nb[k]/nw[k]; kw[k]=nw[k]; }
     }
-    /* 选权重最高且色度足够鲜明的簇 */
+    /* 选占比最大且色度达标的簇：以簇权重 kw 为主（代表封面主体色），
+     * 色度只作门槛，不再乘 chroma 放大大红/大绿小色块，避免整体偏红。 */
     int best_k = 0; float best_score = -1.0f;
     for (int k = 0; k < COVER_COLOR_K; k++) {
         float chroma = sqrtf(ka[k]*ka[k] + kb[k]*kb[k]);
-        float score = kw[k] * (chroma > 12.0f ? chroma : 0.0f);
+        if (chroma < 10.0f) continue;
+        float score = kw[k] * (ka[k] > 25.0f ? (25.0f / ka[k]) : 1.0f);
         if (score > best_score) { best_score = score; best_k = k; }
+    }
+    if (best_score < 0.0f) {   /* 没有达标簇 → 退回权重最大的簇 */
+        for (int k = 0; k < COVER_COLOR_K; k++)
+            if (kw[k] > best_score) { best_score = kw[k]; best_k = k; }
     }
     int vr, vg, vb;
     _lab_to_rgb(kL[best_k], ka[best_k], kb[best_k], &vr, &vg, &vb);
